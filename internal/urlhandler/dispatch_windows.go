@@ -24,8 +24,8 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// detach starts the wallet without a console. In the console of the handler
-// it would end when that console closes.
+// detach starts the wallet without a console, so it keeps running after the
+// console of the handler closes.
 func detach(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		CreationFlags: windows.CREATE_NEW_PROCESS_GROUP | windows.DETACHED_PROCESS,

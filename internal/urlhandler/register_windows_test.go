@@ -135,6 +135,34 @@ func TestUnregisterLeavesForeignKeys(t *testing.T) {
 	}
 }
 
+func TestRegisterNamesReplacedKeys(t *testing.T) {
+	useTestRegistry(t)
+	foreign := classesRoot + `\` + URLSchemes[0]
+	k, _, err := registry.CreateKey(registry.CURRENT_USER, foreign+`\shell\open\command`, registry.SET_VALUE)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = k.SetStringValue("", `"C:\other\wallet.exe" "%1"`)
+	k.Close()
+
+	reg, err := Register(Options{ListenerPort: 8085})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(reg.Warnings) == 0 || !strings.Contains(reg.Warnings[0], URLSchemes[0]+"://") || strings.Contains(reg.Warnings[0], URLSchemes[1]+"://") {
+		t.Errorf("warnings %q", reg.Warnings)
+	}
+	again, err := Register(Options{ListenerPort: 8085})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range again.Warnings {
+		if strings.Contains(w, "Replaced") {
+			t.Errorf("second Register warns %q", w)
+		}
+	}
+}
+
 func TestUserChoiceWarnings(t *testing.T) {
 	choices := map[string]string{"openid4vp": "AppXabc123", "haip-vp": "haip-vp"}
 	lookup := func(s string) (string, bool) { v, ok := choices[s]; return v, ok }

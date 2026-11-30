@@ -591,6 +591,7 @@ With `--auto-accept`, the handler processes URLs without opening the UI. It POST
 
 - **macOS**: Creates an AppleScript `.app` bundle in `~/Applications/` and registers via Launch Services
 - **Linux**: Writes a hidden desktop entry, `~/.local/share/applications/dev.eudi.wallet.desktop`, and makes it the default handler of the schemes in `~/.config/mimeapps.list`. A clicked link runs `eudi wallet open-url <uri>`. This works with every desktop that follows the freedesktop.org standards, such as GNOME, KDE, XFCE, Cinnamon and MATE, and with `xdg-open` under a window manager. `register` warns when something is missing (see below)
+- **Windows**: Writes a key per scheme below `HKEY_CURRENT_USER\Software\Classes`, without administrator rights. A clicked link runs `eudi wallet open-url <uri>`. `register` warns about schemes that Settings › Apps › Default apps sends to another app
 - **Other platforms**: `register` / `unregister` are accepted as no-ops. Use `wallet accept <uri>` instead
 
 ```bash
@@ -622,7 +623,7 @@ A desktop-specific file such as `~/.config/kde-mimeapps.list` overrides `mimeapp
 
 Without a desktop environment, `xdg-open` uses the scheme handlers only when `DISPLAY` or `WAYLAND_DISPLAY` is set. Under a window manager without the desktop portal, a Flatpak browser needs a portal backend such as `xdg-desktop-portal-gtk`.
 
-The handler logs to `~/.eudi-dev/url-handler.log`. A wallet started by the handler logs to `~/.eudi-dev/url-handler-server.log`.
+The handler logs to `~/.eudi-dev/url-handler.log`, on Windows `%USERPROFILE%\.eudi-dev\url-handler.log`. A wallet started by the handler logs to `url-handler-server.log` in the same directory.
 
 ## HTTPS certificate verification
 

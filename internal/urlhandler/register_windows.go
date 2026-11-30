@@ -59,7 +59,11 @@ func Register(opts Options) (Registration, error) {
 	if err := saveOptions(opts); err != nil {
 		return Registration{}, err
 	}
+	var replaced []string
 	for _, scheme := range URLSchemes {
+		if foreignKey(classesRoot + `\` + scheme) {
+			replaced = append(replaced, scheme+"://")
+		}
 		if err := writeSchemeKey(scheme, binary, command); err != nil {
 			return Registration{}, err
 		}
@@ -72,7 +76,7 @@ func Register(opts Options) (Registration, error) {
 		AutoAccept:  opts.AutoAccept,
 		ServeArgs:   slices.Clone(opts.ServeArgs),
 		Schemes:     slices.Clone(URLSchemes),
-		Warnings:    userChoiceWarnings(URLSchemes, readUserChoice),
+		Warnings:    append(replacedWarnings(replaced), userChoiceWarnings(URLSchemes, readUserChoice)...),
 	}, nil
 }
 
@@ -132,6 +136,24 @@ func ownedKey(path string) bool {
 
 // deleteKeyTree deletes a key with its subkeys. RegDeleteKey only deletes a
 // key without subkeys.
+// foreignKey reports a scheme key that another program registered.
+func foreignKey(path string) bool {
+	k, err := registry.OpenKey(registry.CURRENT_USER, path, registry.QUERY_VALUE)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = k.Close() }()
+	_, _, err = k.GetStringValue(ownerValue)
+	return err != nil
+}
+
+func replacedWarnings(schemes []string) []string {
+	if len(schemes) == 0 {
+		return nil
+	}
+	return []string{fmt.Sprintf("Replaced the handler another program had registered for %s. wallet unregister removes these schemes, and the other program has to register them again.", strings.Join(schemes, ", "))}
+}
+
 func deleteKeyTree(root registry.Key, path string) error {
 	k, err := registry.OpenKey(root, path, registry.ENUMERATE_SUB_KEYS)
 	if errors.Is(err, registry.ErrNotExist) {
@@ -165,7 +187,8 @@ func readUserChoice(scheme string) (progID string, ok bool) {
 }
 
 // userChoiceWarnings names the schemes whose links still go to the program
-// chosen in Settings. A choice of the scheme's own Classes key is ours.
+// chosen in Settings. A ProgId equal to the scheme is the Classes key that
+// Register writes.
 func userChoiceWarnings(schemes []string, choice func(string) (string, bool)) []string {
 	var others []string
 	for _, scheme := range schemes {

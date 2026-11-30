@@ -35,8 +35,8 @@ For interaction diagrams of the implemented OID4VP and OID4VCI flows, see [docs/
 | `use`        | Switch management to a remote instance (`use <url>`) or back to local (`use local`) |
 | `kill`       | Stop a running wallet instance by pid, port or URL (`kill --all` stops all) |
 | `info`       | Show the configuration of the managed wallet (local or remote) |
-| `register`   | Register the OS URL scheme handlers on macOS and Linux (a no-op elsewhere) |
-| `unregister` | Remove the OS URL scheme handlers on macOS and Linux (a no-op elsewhere) |
+| `register`   | Register the OS URL scheme handlers on macOS, Linux and Windows |
+| `unregister` | Remove the OS URL scheme handlers on macOS, Linux and Windows |
 
 These 3 top-level commands also work on the active wallet and take the same wallet flags:
 
@@ -96,7 +96,11 @@ eudi wallet import credential.txt
 eudi wallet register
 ```
 
-On Windows, `wallet register` writes a key per scheme below `HKEY_CURRENT_USER\Software\Classes`. It needs no administrator rights. A clicked link runs `eudi.exe wallet open-url`, which hides its console window and logs to `url-handler.log` in the eudi-dev directory. `wallet unregister` removes only the keys it wrote. If you chose another app for a scheme in Settings › Apps › Default apps, Windows keeps sending links there, and `wallet register` names those schemes. Credential offers support `openid-credential-offer://`, `haip-vci://` and EUDI `eu-eaa-offer://`.
+On Windows, `wallet register` writes a key per scheme below `HKEY_CURRENT_USER\Software\Classes`. It needs no administrator rights. A clicked link runs `eudi wallet open-url`. It closes the console window that Windows opens for it and logs to `%USERPROFILE%\.eudi-dev\url-handler.log`. `wallet unregister` removes only the keys it wrote.
+
+If you chose another app for a scheme in Settings › Apps › Default apps, Windows keeps sending links there. `wallet register` names those schemes. It also names the schemes it took over from another program.
+
+Credential offers support `openid-credential-offer://`, `haip-vci://` and EUDI `eu-eaa-offer://`.
 
 While `wallet use <url>` sets a remote target, the URL handler sends clicked links to that instance. It opens the remote consent UI in the browser. `wallet use local` routes links back to the local wallet server.
 

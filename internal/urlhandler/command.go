@@ -24,9 +24,10 @@ import (
 // mark can end the quoted argument. "--" keeps whatever follows from being
 // read as flags, and 'wallet open-url' takes exactly one argument.
 func handlerCommand(binary string) (string, error) {
-	// CommandLineToArgvW would end the quoted path at a quotation mark. Windows
-	// file names hold neither that nor control characters.
-	if binary == "" || strings.ContainsAny(binary, "\"\r\n\t") {
+	// CommandLineToArgvW would end the quoted path at a quotation mark, and the
+	// shell replaces %1 and similar anywhere in the command. Windows file names
+	// hold neither quotation marks nor control characters.
+	if binary == "" || strings.ContainsAny(binary, "\"%\r\n\t") {
 		return "", fmt.Errorf("the path %q can't be quoted in a Windows command line", binary)
 	}
 	return `"` + binary + `" wallet open-url -- "%1"`, nil

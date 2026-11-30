@@ -24,6 +24,7 @@ func TestHandlerCommand(t *testing.T) {
 		{binary: `C:\Users\me\go\bin\eudi.exe`, want: `"C:\Users\me\go\bin\eudi.exe" wallet open-url -- "%1"`},
 		{binary: `C:\Program Files\eudi dev\eudi.exe`, want: `"C:\Program Files\eudi dev\eudi.exe" wallet open-url -- "%1"`},
 		{binary: `C:\odd"name\eudi.exe`, wantErr: true},
+		{binary: `C:\a%1b\eudi.exe`, wantErr: true},
 		{binary: "C:\\bad\nname\\eudi.exe", wantErr: true},
 		{binary: "", wantErr: true},
 	}
