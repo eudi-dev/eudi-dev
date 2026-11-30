@@ -16,5 +16,5 @@
 
 package cmd
 
-// releaseOwnConsole is for Windows, where a clicked link opens a console.
+// Only Windows opens a console for a clicked link.
 func releaseOwnConsole() bool { return false }

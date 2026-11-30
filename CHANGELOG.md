@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **URL scheme handlers on Windows.** `wallet register` and `wallet serve --register` register the OpenID4VP and OpenID4VCI schemes for the current user below `HKEY_CURRENT_USER\Software\Classes`, without administrator rights. A clicked link reaches the wallet through `wallet open-url`, as on Linux. `wallet unregister` removes only the keys it wrote. See [Wallet](docs/wallet.md). Thanks to [Julian Dreissig](https://github.com/thirtified) for the contribution (#28).
+- **URL scheme handlers on Windows.** `wallet register` and `wallet serve --register` register the OpenID4VP and OpenID4VCI schemes for the current user below `HKEY_CURRENT_USER\Software\Classes`, without administrator rights. A clicked link reaches the wallet through `wallet open-url`, as on Linux. `wallet unregister` removes only its own keys. See [Wallet](docs/wallet.md). Thanks to [Julian Dreissig](https://github.com/thirtified) for the contribution (#28).
 
 ## [3.12.0] - 2026-11-27
 

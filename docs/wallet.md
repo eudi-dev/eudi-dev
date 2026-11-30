@@ -96,9 +96,9 @@ eudi wallet import credential.txt
 eudi wallet register
 ```
 
-On Windows, `wallet register` writes a key per scheme below `HKEY_CURRENT_USER\Software\Classes`. It needs no administrator rights. A clicked link runs `eudi wallet open-url`. It closes the console window that Windows opens for it and logs to `%USERPROFILE%\.eudi-dev\url-handler.log`. `wallet unregister` removes only the keys it wrote.
+On Windows, `wallet register` writes a key per scheme below `HKEY_CURRENT_USER\Software\Classes`. It needs no administrator rights. A clicked link runs `eudi wallet open-url`. The handler closes its console window right away and logs to `%USERPROFILE%\.eudi-dev\url-handler.log`. `wallet unregister` removes only its own keys.
 
-If you chose another app for a scheme in Settings › Apps › Default apps, Windows keeps sending links there. `wallet register` names those schemes. It also names the schemes it took over from another program.
+If you chose another app for a scheme in Settings › Apps › Default apps, Windows keeps sending links there. `wallet register` names those schemes.
 
 Credential offers support `openid-credential-offer://`, `haip-vci://` and EUDI `eu-eaa-offer://`.
 

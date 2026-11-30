@@ -32,8 +32,8 @@ import (
 // https://learn.microsoft.com/en-us/previous-versions/windows/internet-explorer/ie-developer/platform-apis/aa767914(v=vs.85)
 var (
 	classesRoot = `Software\Classes`
-	// A choice the user made in Settings › Default apps wins over the Classes
-	// key. Its hash keeps programs from setting it.
+	// The user's choice in Settings › Default apps wins over the Classes key.
+	// Programs can't set it because of its hash.
 	urlAssociationsRoot = `Software\Microsoft\Windows\Shell\Associations\UrlAssociations`
 )
 
@@ -41,7 +41,7 @@ var (
 // registrations of other wallets alone.
 const ownerValue = "EUDIDevHandler"
 
-// handlerAppName is the name a browser shows when it asks to open a link.
+// A browser shows handlerAppName when it asks to open a link.
 const handlerAppName = "EUDI Dev Wallet"
 
 // Register makes this executable the handler of the URL schemes for the
@@ -59,11 +59,7 @@ func Register(opts Options) (Registration, error) {
 	if err := saveOptions(opts); err != nil {
 		return Registration{}, err
 	}
-	var replaced []string
 	for _, scheme := range URLSchemes {
-		if foreignKey(classesRoot + `\` + scheme) {
-			replaced = append(replaced, scheme+"://")
-		}
 		if err := writeSchemeKey(scheme, binary, command); err != nil {
 			return Registration{}, err
 		}
@@ -76,7 +72,7 @@ func Register(opts Options) (Registration, error) {
 		AutoAccept:  opts.AutoAccept,
 		ServeArgs:   slices.Clone(opts.ServeArgs),
 		Schemes:     slices.Clone(URLSchemes),
-		Warnings:    append(replacedWarnings(replaced), userChoiceWarnings(URLSchemes, readUserChoice)...),
+		Warnings:    userChoiceWarnings(URLSchemes, readUserChoice),
 	}, nil
 }
 
@@ -104,7 +100,7 @@ func writeSchemeKey(scheme, binary, command string) error {
 	return nil
 }
 
-// Unregister removes the scheme keys that Register wrote.
+// Unregister removes the scheme keys written by Register.
 func Unregister() (Unregistration, error) {
 	removed := false
 	for _, scheme := range URLSchemes {
@@ -136,24 +132,6 @@ func ownedKey(path string) bool {
 
 // deleteKeyTree deletes a key with its subkeys. RegDeleteKey only deletes a
 // key without subkeys.
-// foreignKey reports a scheme key that another program registered.
-func foreignKey(path string) bool {
-	k, err := registry.OpenKey(registry.CURRENT_USER, path, registry.QUERY_VALUE)
-	if err != nil {
-		return false
-	}
-	defer func() { _ = k.Close() }()
-	_, _, err = k.GetStringValue(ownerValue)
-	return err != nil
-}
-
-func replacedWarnings(schemes []string) []string {
-	if len(schemes) == 0 {
-		return nil
-	}
-	return []string{fmt.Sprintf("Replaced the handler another program had registered for %s. wallet unregister removes these schemes, and the other program has to register them again.", strings.Join(schemes, ", "))}
-}
-
 func deleteKeyTree(root registry.Key, path string) error {
 	k, err := registry.OpenKey(root, path, registry.ENUMERATE_SUB_KEYS)
 	if errors.Is(err, registry.ErrNotExist) {
@@ -175,7 +153,7 @@ func deleteKeyTree(root registry.Key, path string) error {
 	return registry.DeleteKey(root, path)
 }
 
-// readUserChoice returns the program the user chose in Settings for scheme.
+// readUserChoice returns the user's choice in Settings for scheme.
 func readUserChoice(scheme string) (progID string, ok bool) {
 	k, err := registry.OpenKey(registry.CURRENT_USER, urlAssociationsRoot+`\`+scheme+`\UserChoice`, registry.QUERY_VALUE)
 	if err != nil {
@@ -186,9 +164,8 @@ func readUserChoice(scheme string) (progID string, ok bool) {
 	return progID, err == nil && progID != ""
 }
 
-// userChoiceWarnings names the schemes whose links still go to the program
-// chosen in Settings. A ProgId equal to the scheme is the Classes key that
-// Register writes.
+// userChoiceWarnings warns about schemes sent to another program in Settings.
+// A ProgId equal to the scheme means our own Classes key.
 func userChoiceWarnings(schemes []string, choice func(string) (string, bool)) []string {
 	var others []string
 	for _, scheme := range schemes {

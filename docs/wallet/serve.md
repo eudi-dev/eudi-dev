@@ -591,7 +591,7 @@ With `--auto-accept`, the handler processes URLs without opening the UI. It POST
 
 - **macOS**: Creates an AppleScript `.app` bundle in `~/Applications/` and registers via Launch Services
 - **Linux**: Writes a hidden desktop entry, `~/.local/share/applications/dev.eudi.wallet.desktop`, and makes it the default handler of the schemes in `~/.config/mimeapps.list`. A clicked link runs `eudi wallet open-url <uri>`. This works with every desktop that follows the freedesktop.org standards, such as GNOME, KDE, XFCE, Cinnamon and MATE, and with `xdg-open` under a window manager. `register` warns when something is missing (see below)
-- **Windows**: Writes a key per scheme below `HKEY_CURRENT_USER\Software\Classes`, without administrator rights. A clicked link runs `eudi wallet open-url <uri>`. `register` warns about schemes that Settings › Apps › Default apps sends to another app
+- **Windows**: Writes a key per scheme below `HKEY_CURRENT_USER\Software\Classes`, without administrator rights. A clicked link runs `eudi wallet open-url <uri>`. If Settings › Apps › Default apps sends a scheme to another app, `register` warns about it
 - **Other platforms**: `register` / `unregister` are accepted as no-ops. Use `wallet accept <uri>` instead
 
 ```bash
