@@ -34,7 +34,7 @@ var (
 // the console is gone, after which only the log file receives output.
 func releaseOwnConsole() bool {
 	var pids [2]uint32
-	n, _, _ := procGetConsoleProcessList.Call(uintptr(unsafe.Pointer(&pids[0])), uintptr(len(pids)))
+	n, _, _ := procGetConsoleProcessList.Call(uintptr(unsafe.Pointer(&pids[0])), uintptr(len(pids))) //nolint:gosec // G103: x/sys/windows wraps neither GetConsoleProcessList nor FreeConsole
 	if n != 1 {
 		return false
 	}

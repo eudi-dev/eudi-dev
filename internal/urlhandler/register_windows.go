@@ -93,9 +93,7 @@ func writeSchemeKey(scheme, binary, command string) error {
 		if err != nil {
 			return fmt.Errorf("creating HKEY_CURRENT_USER\\%s: %w", v.key, err)
 		}
-		err = k.SetStringValue(v.name, v.value)
-		k.Close()
-		if err != nil {
+		if err := errors.Join(k.SetStringValue(v.name, v.value), k.Close()); err != nil {
 			return fmt.Errorf("writing HKEY_CURRENT_USER\\%s: %w", v.key, err)
 		}
 	}
@@ -127,7 +125,7 @@ func ownedKey(path string) bool {
 	if err != nil {
 		return false
 	}
-	defer k.Close()
+	defer func() { _ = k.Close() }()
 	_, _, err = k.GetStringValue(ownerValue)
 	return err == nil
 }
@@ -143,7 +141,7 @@ func deleteKeyTree(root registry.Key, path string) error {
 		return err
 	}
 	names, err := k.ReadSubKeyNames(-1)
-	k.Close()
+	_ = k.Close()
 	if err != nil {
 		return err
 	}
@@ -161,7 +159,7 @@ func readUserChoice(scheme string) (progID string, ok bool) {
 	if err != nil {
 		return "", false
 	}
-	defer k.Close()
+	defer func() { _ = k.Close() }()
 	progID, _, err = k.GetStringValue("ProgId")
 	return progID, err == nil && progID != ""
 }
