@@ -3983,7 +3983,7 @@
     return html;
   }
 
-  const DEMO_CONSENT_NOTE = 'On this public demo, only the web UI can answer consent requests, unless the operator starts it with --demo-consent-api. ';
+  const CONSENT_API_NOTE = 'API and CLI clients cannot answer consent requests because this wallet disables API consent. ';
 
   // Set by the open dialog. It takes new answers and keeps the user's selection.
   let updateConsentDialog = () => {};
@@ -5046,12 +5046,12 @@
         curl: '# The newest pending ' + kind + '. Set REQUEST_ID to answer another one.\n' + find +
           '\n\n# Approve\n' + answer('approve', approveRequestBody()) +
           '\n\n# Deny\n' + answer('deny'),
-        note: (consentAPI ? '' : DEMO_CONSENT_NOTE) + 'The command needs jq. It answers the newest request from an API call, the CLI or a test. Requests opened in a browser are visible only in that browser. To answer this request, set REQUEST_ID=' + req.id + '.',
+        note: (consentAPI ? '' : CONSENT_API_NOTE) + 'The command needs jq. It answers the newest request from an API call, the CLI or a test. Requests opened in a browser are visible only in that browser. To answer this request, set REQUEST_ID=' + req.id + '.',
         cli: '# Approve the newest pending ' + kind + '\n' +
           eudiDialogs.cli('eudi wallet requests approve', [['--type', req.type], ['--body', '-'], remote]) +
           eudiDialogs.heredoc(JSON.stringify(approveRequestBody(), null, 2)) + '\n\n# Deny it\n' +
           eudiDialogs.cli('eudi wallet requests deny', [['--type', req.type], remote]),
-        cliNote: (consentAPI ? '' : DEMO_CONSENT_NOTE) + 'Without an id, the command answers the newest request from an API call, the CLI or a test. Requests opened in a browser are visible only in that browser. To answer this request, put its id ' + req.id + ' after approve or deny.',
+        cliNote: (consentAPI ? '' : CONSENT_API_NOTE) + 'Without an id, the command answers the newest request from an API call, the CLI or a test. Requests opened in a browser are visible only in that browser. To answer this request, put its id ' + req.id + ' after approve or deny.',
       };
     });
     renderDialog();
@@ -5119,8 +5119,7 @@
   });
 
   let demoMode = false;
-  // consentAPI is false on a public demo that answers consent requests only
-  // from this UI.
+  // When consentAPI is false, API and CLI snippets cannot answer consent requests.
   let consentAPI = true;
   // protectedParties are registrations that public demo visitors can't
   // change.
@@ -5183,7 +5182,7 @@
       });
       applyFormDefaults(config.form_defaults || {});
       demoMode = !!(config.demo && config.demo.enabled);
-      consentAPI = !demoMode || Boolean(config.demo.consent_api);
+      consentAPI = Boolean(config.consent_api);
       protectedParties = new Set(config.protected_relying_parties || []);
       renderAutoAccept(!!config.auto_accept);
       renderConformance(config);

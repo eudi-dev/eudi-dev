@@ -1,12 +1,10 @@
-<img src="transaction-data.png" alt="Transaction data in presentations. Bind payments, logins, account access or any other transaction to a presentation.">
-<h2>New: Test transaction data</h2>
+<h2>New: Consent controls and updated PID templates</h2>
 <div class="news-features">
-  <div><strong>Transaction data</strong><span>The wallet accepts <code>transaction_data</code> of any type in presentation requests (OpenID4VP 1.0). It shows each transaction in the consent dialog and signs its hash into the Key Binding JWT.</span></div>
-  <div><strong>EUDI TS12 types</strong><span>The wallet checks the payloads of the four TS12 SCA types: payment, login, account access and e-mandate. The consent dialog sums each one up, such as "Pay €12.50 to Demo Shop".</span></div>
-  <div><strong>Demo payment account</strong><span>Get it from the demo issuer. On the demo verifier, choose <b>Demo payment account</b> to confirm a payment with it.</span></div>
-  <div><strong>Transaction templates</strong><span>Build entries under <b>Templates &gt; Transaction templates</b>. Every request on the demo verifier can add transaction data from a template or as JSON.</span></div>
+  <div><strong>Consent API</strong><span>Control whether API and command-line clients can answer consent requests. Shared demos keep answers in the web UI by default.</span></div>
+  <div><strong>Credential templates</strong><span>Load read-only templates from configuration with <code>--templates</code>, alongside templates saved in <code>--templates-dir</code>.</span></div>
+  <div><strong>Updated PID examples</strong><span>Predefined German, Dutch and Italian PID templates now reflect their current rulebooks and reference specifications.</span></div>
 </div>
 <p>
-  Details are in the <a href="https://github.com/eudi-dev/eudi-dev/blob/main/docs/wallet/presenting.md#transaction-data" target="_blank" rel="noopener">transaction data documentation</a>.
+  See the <a href="https://github.com/eudi-dev/eudi-dev/blob/main/docs/wallet/serve.md" target="_blank" rel="noopener">wallet serve documentation</a> for the options.
   Please report problems on <a href="https://github.com/eudi-dev/eudi-dev/issues" target="_blank" rel="noopener">GitHub</a>.
 </p>

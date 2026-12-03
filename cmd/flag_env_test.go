@@ -210,6 +210,48 @@ func TestDemoTakesAutoAcceptFromTheCommandLineOnly(t *testing.T) {
 	}
 }
 
+func TestConsentAPIFlagAndEnvironmentPrecedence(t *testing.T) {
+	cmd, _ := parsedServeCmd(t)
+	if !cmd.Flags().Lookup("demo-consent-api").Hidden {
+		t.Fatal("the compatibility flag --demo-consent-api should be hidden")
+	}
+
+	for _, tc := range []struct {
+		name string
+		env  map[string]string
+		args []string
+		demo bool
+		want bool
+	}{
+		{name: "local default", want: true},
+		{name: "demo default", demo: true, want: false},
+		{name: "canonical flag", args: []string{"--consent-api=false"}, demo: true, want: false},
+		{name: "legacy flag", args: []string{"--demo-consent-api"}, demo: true, want: true},
+		{name: "legacy flag beats canonical environment", env: map[string]string{"EUDI_DEV_CONSENT_API": "true"}, args: []string{"--demo-consent-api=false"}, demo: true, want: false},
+		{name: "canonical flag beats legacy environment", env: map[string]string{"EUDI_DEV_DEMO_CONSENT_API": "true"}, args: []string{"--consent-api=false"}, demo: true, want: false},
+		{name: "canonical environment beats legacy environment", env: map[string]string{"EUDI_DEV_CONSENT_API": "false", "EUDI_DEV_DEMO_CONSENT_API": "true"}, demo: true, want: false},
+		{name: "legacy environment", env: map[string]string{"EUDI_DEV_DEMO_CONSENT_API": "true"}, demo: true, want: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			clearFlagEnv(t)
+			for name, value := range tc.env {
+				t.Setenv(name, value)
+			}
+			args := slices.Clone(tc.args)
+			if tc.demo {
+				args = append(args, "--demo")
+			}
+			cmd, opts := parsedServeCmd(t, args...)
+			if err := cmd.PreRunE(cmd, nil); err != nil {
+				t.Fatal(err)
+			}
+			if opts.ConsentAPI != tc.want {
+				t.Errorf("consent API = %v, want %v", opts.ConsentAPI, tc.want)
+			}
+		})
+	}
+}
+
 func TestDemoModeLineNamesAutoAccept(t *testing.T) {
 	if got, want := demoModeDescription(true, "resets every 1h0m0s"), "public demo (admin API disabled, auto-accept, resets every 1h0m0s)"; got != want {
 		t.Errorf("mode = %q, want %q", got, want)

@@ -286,7 +286,7 @@ eudi wallet requests approve --type presentation           # the newest presenta
 eudi wallet requests deny 7f3c…                            # one request by its id
 ```
 
-The CLI lists requests that came from API calls, the CLI and tests. Requests opened in a browser are visible only in that browser. On a public demo only the web UI answers consent requests, unless the operator starts it with `--demo-consent-api`.
+The CLI lists requests that came from API calls, the CLI and tests. Requests opened in a browser are visible only in that browser. API and CLI clients can answer consent requests by default. With `--demo`, this is disabled by default; `--consent-api` enables it, and `--consent-api=false` disables it in any mode.
 
 ## HTTP API
 

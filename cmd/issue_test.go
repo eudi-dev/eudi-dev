@@ -772,7 +772,7 @@ func TestSDJWTPIDClaims_HasExpectedFields(t *testing.T) {
 func TestSDJWTGermanPIDClaims_HasExpectedFields(t *testing.T) {
 	want := map[string]bool{
 		"family_name": true, "given_name": true, "birth_name": true,
-		"academic_title": true, "birthdate": true, "raw_eid_birth_date": true,
+		"title": true, "birthdate": true, "raw_eid_birth_date": true,
 		"age_equal_or_over": true,
 		"place_of_birth":    true, "address": true, "nationalities": true,
 		"issuing_authority": true, "issuing_country": true,
@@ -807,9 +807,9 @@ func TestSDJWTGermanPIDClaims_HasExpectedFields(t *testing.T) {
 		t.Fatal("age_equal_or_over should be a map")
 	}
 	assertClaimSet(t, "age_equal_or_over", ages, map[string]bool{
-		"12": true, "14": true, "16": true, "18": true, "21": true, "65": true,
+		"12": true, "13": true, "14": true, "16": true, "18": true, "21": true, "65": true,
 	})
-	for _, over := range []string{"12", "14", "16", "18", "21"} {
+	for _, over := range []string{"12", "13", "14", "16", "18", "21"} {
 		if v, ok := ages[over].(bool); !ok || !v {
 			t.Errorf("age_equal_or_over.%s should be true, got %v", over, ages[over])
 		}
@@ -875,7 +875,7 @@ func TestMDOCGermanPIDClaims_HasExpectedFields(t *testing.T) {
 		de + "birth_name": true, de + "academic_title": true,
 		de + "raw_eid_birth_date":   true,
 		de + "source_document_type": true,
-		de + "age_over_12":          true, de + "age_over_14": true,
+		de + "age_over_12":          true, de + "age_over_13": true, de + "age_over_14": true,
 		de + "age_over_16": true, de + "age_over_18": true,
 		de + "age_over_21": true, de + "age_over_65": true,
 	}

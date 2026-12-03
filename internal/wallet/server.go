@@ -74,6 +74,7 @@ type Server struct {
 	unsavedLogMu    sync.Mutex
 	staleClientOnce sync.Once
 	demo            *demoState
+	consentAPI      bool
 	renewalBackoff  map[string]time.Time
 	renewalMu       sync.Mutex
 	// Prevents the background poller and explicit collection requests from collecting
@@ -111,6 +112,7 @@ func NewServer(w *Wallet, port int, onSave func()) *Server {
 		listenHost:         netaddr.DefaultListenHost,
 		port:               port,
 		onSave:             onSave,
+		consentAPI:         true,
 		defaultConformance: w.Conformance(),
 	}
 	w.SetLogSink(func(entry LogEntry) {
@@ -148,6 +150,19 @@ func NewServer(w *Wallet, port int, onSave func()) *Server {
 		}),
 	}
 	return s
+}
+
+// SetConsentAPI sets the wallet-wide consent policy. Local wallets also need
+// to restrict API callers, so this policy cannot live only in DemoOptions.
+func (s *Server) SetConsentAPI(allow bool) {
+	s.consentAPI = allow
+	if s.demo != nil {
+		s.demo.opts.ConsentAPI = allow
+	}
+}
+
+func (s *Server) consentAPIEnabled() bool {
+	return s.consentAPI
 }
 
 func (s *Server) setupRoutes() {

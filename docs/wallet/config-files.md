@@ -59,7 +59,7 @@ The wallet reads the files strictly. An unknown field stops the start, and so do
 
 ## Templates from files
 
-Templates from `--templates` belong to the operator. The wallet offers them like its other templates and shows them in the template list as "from config". It refuses to change or delete them. The API answers `409 Conflict`, and the error shows the file. A template from the files replaces a stored or predefined template of the same name.
+Templates loaded with `--templates` belong to the wallet configuration. The wallet offers them like its other templates and shows them in the template list as "from config". It refuses to change or delete them. The API answers `409 Conflict`, and the error shows the file. A template from the files replaces a stored or predefined template of the same name.
 
 Transaction templates from `--transaction-templates` work the same way. A file entry has a `name`, an optional `description` and the `transaction_data` object:
 
@@ -78,7 +78,11 @@ transaction_data:
 
 The wallet refuses an entry without a `type`. A TS12 entry with a payload that breaks the TS12 schema still loads, and the template list shows the findings as warnings. Use such an entry to test how a wallet refuses it.
 
-`--templates-dir` is different. It points the wallet at another directory for its stored templates, and the wallet saves and deletes templates there. Use `--templates` for templates that come from your configuration, and `--templates-dir` when the wallet should keep its edits in a folder of your own.
+`--templates-dir` points the wallet at writable storage for its saved templates. `--templates` adds read-only templates from configuration files. You can use both flags together. A configured template replaces a stored or predefined template with the same name, and the wallet cannot edit or delete it.
+
+```bash
+eudi wallet serve --templates ./configured-templates.yaml --templates-dir ./wallet-templates
+```
 
 ## Check the files first
 

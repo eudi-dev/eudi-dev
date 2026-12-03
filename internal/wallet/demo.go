@@ -127,6 +127,7 @@ const (
 // them.
 func (s *Server) SetDemo(opts DemoOptions) error {
 	s.demo = &demoState{opts: opts}
+	s.consentAPI = opts.ConsentAPI
 	s.wallet.publicDemo = true
 	s.wallet.SetCapacity(Capacity{
 		Credentials:          maxDemoCredentials,

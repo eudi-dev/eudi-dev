@@ -11,6 +11,7 @@
     "birth_date": "1964-08-12",
     "eu.europa.ec.eudi.pid.de.1:academic_title": "",
     "eu.europa.ec.eudi.pid.de.1:age_over_12": true,
+    "eu.europa.ec.eudi.pid.de.1:age_over_13": true,
     "eu.europa.ec.eudi.pid.de.1:age_over_14": true,
     "eu.europa.ec.eudi.pid.de.1:age_over_16": true,
     "eu.europa.ec.eudi.pid.de.1:age_over_18": true,
@@ -22,7 +23,7 @@
     "expiry_date": "",
     "family_name": "MUSTERMANN",
     "given_name": "ERIKA",
-    "issuing_authority": "DE",
+    "issuing_authority": "Bundesministerium für Digitales und Staatsmodernisierung",
     "issuing_country": "DE",
     "nationality": [
       "DE"
@@ -38,7 +39,7 @@
   },
   "display": {
     "name": "German PID",
-    "description": "A demo German PID credential for testing PID verification flows. It extends the EUDI PID with the national attributes of the German PID Rulebook 1.0.0 (the BMI blueprint), for the sample ERIKA MUSTERMANN identity. Created by eudi-dev, not a real identity. Rulebook: https://bmi.usercontent.opencode.de/eudi-wallet/eidas-2.0-architekturkonzept/content/features/PID/german-pid-rulebook/",
+    "description": "A demo German PID credential for testing PID verification flows. It extends the EUDI PID with the national attributes of the German PID Rulebook 1.0.1 (the BMI blueprint), for the sample ERIKA MUSTERMANN identity. Created by eudi-dev, not a real identity. Rulebook: https://bmi.usercontent.opencode.de/eudi-wallet/eidas-2.0-architekturkonzept/content/features/PID/german-pid-rulebook/",
     "background_color": "#3d59a1",
     "text_color": "#ffffff",
     "logo": "embedded:images/logo-de.svg",

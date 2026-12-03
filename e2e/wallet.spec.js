@@ -660,7 +660,6 @@ test.describe("Credential Issuing via UI", () => {
       .locator("#issue-claim-rows .claim-row input[id^=issue-claim-key]")
       .evaluateAll((inputs) => inputs.map((i) => i.value));
     expect(keys.sort()).toEqual([
-      "academic_title",
       "address",
       "age_equal_or_over",
       "birth_name",
@@ -673,6 +672,7 @@ test.describe("Credential Issuing via UI", () => {
       "place_of_birth",
       "raw_eid_birth_date",
       "source_document_type",
+      "title",
     ]);
 
     await page.locator("#issue-cancel").click();

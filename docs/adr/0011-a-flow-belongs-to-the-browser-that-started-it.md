@@ -14,7 +14,7 @@ The owner determines where UI events appear. It does not authenticate callers. A
 
 ## Unowned flows stay answerable
 
-Every caller can see and answer a flow without an owner. This keeps the CLI, curl, CI, Testcontainers, the conformance harness and every URL handler working. `TestBackwardsCompatibility_ClientsThatNameNoBrowser` and `TestUnownedRequestStaysAnswerable` cover it.
+Every caller can see and answer a flow without an owner by default. This keeps the CLI, curl, CI, Testcontainers, the conformance harness and every URL handler working. Set `wallet serve --consent-api=false` to prevent API and CLI clients from answering; the web UI can still answer. `TestBackwardsCompatibility_ClientsThatNameNoBrowser` and `TestUnownedRequestStaysAnswerable` cover the default.
 
 A sign-in prompt goes only to its owner because it navigates the browser. Clients without an owner receive the sign-in URL in the API response.
 

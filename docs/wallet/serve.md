@@ -304,8 +304,8 @@ Every flag can also be set as `EUDI_DEV_<FLAG>`, with the flag name in upper cas
 | `--credentials`         | None     | Credentials to add on every start, from a YAML or JSON file, a directory of such files, or stdin (`-`). See [startup credentials](#startup-credentials) |
 | `--catalog`             | None     | Attestation types to pre-register in the catalogue on every start, from a YAML or JSON file, a directory of such files, or stdin (`-`). See [pre-registered catalogue entries](#pre-registered-catalogue-entries) |
 | `--relying-parties`     | None     | Relying parties to register with the wallet's registrar on every start, from a YAML or JSON file, a directory of such files, or stdin (`-`). See [pre-registered relying parties](#pre-registered-relying-parties) |
-| `--templates-dir`       | `<wallet-dir>/templates/` | Credential template directory. Template files are JSON or YAML. See [template files](../templates.md#template-files-and-storage) |
-| `--templates`           | None     | Credential templates to offer, read-only, from a YAML or JSON file, a directory of such files, or stdin (`-`). A file holds one template or several. See [configuration files](config-files.md#templates-from-files) |
+| `--templates-dir`       | `<wallet-dir>/templates/` | Writable storage for templates created or changed in the wallet. See [template files](../templates.md#template-files-and-storage) |
+| `--templates`           | None     | Read-only templates loaded from a YAML or JSON file, directory, or stdin (`-`). A file can hold one template or a list. These override stored or built-in templates with the same name. See [configuration files](config-files.md#templates-from-files) |
 | `--transaction-templates` | None   | Transaction templates to offer, read-only, from a YAML or JSON file, a directory of such files, or stdin (`-`). See [transaction templates](presenting.md#transaction-templates) |
 | `--config`              | None     | Directory with the `templates`, `transaction-templates`, `catalog`, `relying-parties` and `credentials` inputs, each as a subdirectory or a `.yaml`, `.yml` or `.json` file of that name. See [configuration files](config-files.md#one-directory-for-all-inputs) |
 | `--no-builtins`         | `false`  | Leave out the built-in templates and the demo verifier. The wallet serves only the content from `--config`. See [Configuration files](config-files.md#configured-content-alone) |
@@ -363,8 +363,18 @@ Every flag can also be set as `EUDI_DEV_<FLAG>`, with the flag name in upper cas
 | `--theme`               | None     | Theme directory with `theme.css`, `theme.yaml`, a logo and a favicon. Missing files and colors come from the built-in theme. See [themes](themes.md) |
 | `--log-format`          | `text`   | Console output format: `text` or `json` (one JSON record per line). See [JSON logs](#json-logs) |
 | `--news-file`           | None     | HTML snippet with news for visitors, shown once in a popup and linked from the footer. Requires `--demo` |
-| `--demo-consent-api`    | `false`  | Let API and CLI clients answer consent requests. By default only the web UI answers them, so a client doesn't answer another visitor's request by mistake. Requires `--demo` |
+| `--consent-api`         | `true`, except `false` with `--demo` | Let API and CLI clients answer consent requests. Set it to `false` on a shared wallet to keep answers in the web UI. The hidden `--demo-consent-api` alias remains available for compatibility |
 | `-d, --detached`        | `false`  | Run the server as a background process and return once it responds. Output goes to `<wallet-dir>/serve.log`. Stop it with `wallet kill` |
+
+### Credential template sources
+
+`--templates-dir` sets the wallet's writable template storage. The wallet saves new templates and edits there. `--templates` adds read-only templates from configuration files. When names match, a configured template replaces the stored or built-in template and cannot be changed through the wallet.
+
+Use both flags when the wallet should offer fixed templates from configuration alongside templates that users can save:
+
+```bash
+eudi wallet serve --templates ./configured-templates.yaml --templates-dir ./wallet-templates
+```
 
 ## Startup credentials
 

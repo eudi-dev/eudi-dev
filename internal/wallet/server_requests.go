@@ -349,17 +349,15 @@ func (s *Server) handleDenyRequest(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// refuseConsentAPI keeps API and CLI clients of a public demo from answering
-// consent requests. The demo is shared, so a client could pick up the request
-// of another visitor by mistake. The web UI names itself in the client header.
-// The header is no access control, because any client can send it. The
-// operator allows other clients with --demo-consent-api.
+// refuseConsentAPI keeps API and CLI clients from answering consent requests
+// when the consent API setting disables that access. The web UI names itself
+// in the client header, which any client can send and is no access control.
 func (s *Server) refuseConsentAPI(w http.ResponseWriter, r *http.Request) bool {
-	if s.demo == nil || s.demo.opts.ConsentAPI || clientName(r) == "eudi-ui" {
+	if s.consentAPIEnabled() || clientName(r) == "eudi-ui" {
 		return false
 	}
 	apierror.Write(w, http.StatusForbidden, apierror.Forbidden,
-		"on the public demo only the web UI answers consent requests. The operator can allow other clients with --demo-consent-api")
+		"API and CLI clients cannot answer consent requests. Use --consent-api to allow them")
 	return true
 }
 

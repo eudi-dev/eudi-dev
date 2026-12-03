@@ -1135,8 +1135,7 @@ func TestDemoCapsTheCredentialSize(t *testing.T) {
 }
 
 // Visitors share a public demo, so an API client could answer the request of
-// another visitor. Only the web UI answers consent requests, unless the
-// operator allows other clients.
+// another visitor. Only the web UI answers consent requests by default.
 func TestTheDemoAnswersConsentRequestsOnlyFromItsUI(t *testing.T) {
 	srv := newDemoTestServer(t)
 	deny := func(client string) int {
@@ -1165,9 +1164,43 @@ func TestTheDemoAnswersConsentRequestsOnlyFromItsUI(t *testing.T) {
 			t.Errorf("client %q: status %d, want %d", client, got, want)
 		}
 	}
-	srv.demo.opts.ConsentAPI = true
+	srv.SetConsentAPI(true)
 	if got := deny("eudi-cli/3.1.0"); got != http.StatusOK {
-		t.Errorf("with --demo-consent-api: status %d, want 200", got)
+		t.Errorf("with consent API enabled: status %d, want 200", got)
+	}
+}
+
+func TestLocalConsentAPICanBeDisabled(t *testing.T) {
+	srv := newTestServer(t, true)
+	deny := func(client string) int {
+		t.Helper()
+		req := consent.NewRequest(consent.TypePresentation, "")
+		if err := srv.wallet.Consents().Create(req); err != nil {
+			t.Fatal(err)
+		}
+		go func() {
+			select {
+			case <-req.ResultCh:
+				req.SubmissionCh <- consent.SubmissionResult{StatusCode: http.StatusOK}
+			case <-time.After(5 * time.Second):
+			}
+		}()
+		r := httptest.NewRequest(http.MethodPost, "/api/requests/"+req.ID+"/deny", nil)
+		if client != "" {
+			r.Header.Set(ClientHeader, client)
+		}
+		rec := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(rec, r)
+		return rec.Code
+	}
+	if got := deny("eudi-cli/3.1.0"); got != http.StatusOK {
+		t.Fatalf("default local policy: status %d, want 200", got)
+	}
+	srv.SetConsentAPI(false)
+	for client, want := range map[string]int{"": http.StatusForbidden, "eudi-cli/3.1.0": http.StatusForbidden, "eudi-ui/3.1.0": http.StatusOK} {
+		if got := deny(client); got != want {
+			t.Errorf("client %q: status %d, want %d", client, got, want)
+		}
 	}
 }
 

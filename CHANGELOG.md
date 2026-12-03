@@ -5,6 +5,17 @@ Notable changes by release.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.14.0] - 2026-12-03
+
+### Added
+
+- **`--consent-api`.** Control whether API and CLI clients can answer consent requests in any wallet mode. It is enabled by default except with `--demo`, where only the web UI can answer them. The hidden `--demo-consent-api` flag remains as a compatibility alias.
+- **Configured credential templates.** `--templates` loads read-only templates from files, directories or stdin. `--templates-dir` remains the writable storage for templates created in the wallet; the serve documentation explains how to use both.
+
+### Changed
+
+- **Predefined PID templates follow current rulebooks.** German PID templates use the current SD-JWT `title` claim and include the age-13 threshold. Dutch SD-JWT and Italian templates cite their current sources; the Dutch SD-JWT template includes `birth_family_name`.
+
 ## [3.13.0] - 2026-11-30
 
 ### Added

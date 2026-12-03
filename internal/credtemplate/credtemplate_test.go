@@ -183,12 +183,12 @@ func TestPIDTemplatesCarryDisplayDescription(t *testing.T) {
 	cases := map[string][]string{
 		"pid-sdjwt":         {"EUDI PID Rulebook v1.7", "https://github.com/eu-digital-identity-wallet/eudi-doc-attestation-rulebooks-catalog/blob/main/rulebooks/pid/pid-rulebook.md"},
 		"pid-mdoc":          {"EUDI PID Rulebook v1.7", "https://github.com/eu-digital-identity-wallet/eudi-doc-attestation-rulebooks-catalog/blob/main/rulebooks/pid/pid-rulebook.md"},
-		"german-pid-sdjwt":  {"German PID Rulebook 1.0.0", "https://bmi.usercontent.opencode.de/eudi-wallet/eidas-2.0-architekturkonzept/content/features/PID/german-pid-rulebook/"},
-		"german-pid-mdoc":   {"German PID Rulebook 1.0.0", "https://bmi.usercontent.opencode.de/eudi-wallet/eidas-2.0-architekturkonzept/content/features/PID/german-pid-rulebook/"},
-		"italian-pid-sdjwt": {"IT-Wallet Technical Specifications 1.4.7", "https://italia.github.io/eid-wallet-it-docs/releases/1.4.7/en/credential-data-model-pid.html"},
-		"italian-pid-mdoc":  {"IT-Wallet Technical Specifications 1.4.7", "https://italia.github.io/eid-wallet-it-docs/releases/1.4.7/en/credential-data-model-pid.html"},
-		"dutch-pid-sdjwt":   {"NL Wallet", "https://github.com/MinBZK/nl-wallet/blob/ea1402d2ad96202617bee6771ac1395c73e96322/scripts/devenv/eudi_pid_nl_1.json"},
-		"dutch-pid-mdoc":    {"NL Wallet", "https://github.com/MinBZK/nl-wallet/blob/ea1402d2ad96202617bee6771ac1395c73e96322/scripts/devenv/eudi_pid_nl_1.json"},
+		"german-pid-sdjwt":  {"German PID Rulebook 1.0.1", "https://bmi.usercontent.opencode.de/eudi-wallet/eidas-2.0-architekturkonzept/content/features/PID/german-pid-rulebook/"},
+		"german-pid-mdoc":   {"German PID Rulebook 1.0.1", "https://bmi.usercontent.opencode.de/eudi-wallet/eidas-2.0-architekturkonzept/content/features/PID/german-pid-rulebook/"},
+		"italian-pid-sdjwt": {"IT-Wallet Technical Specifications 1.5.0", "https://italia.github.io/eid-wallet-it-docs/releases/1.5.0/en/credential-data-model-pid.html"},
+		"italian-pid-mdoc":  {"IT-Wallet Technical Specifications 1.5.0", "https://italia.github.io/eid-wallet-it-docs/releases/1.5.0/en/credential-data-model-pid.html"},
+		"dutch-pid-sdjwt":   {"NL Wallet", "https://github.com/MinBZK/nl-wallet/blob/4f4032acbd8161b27bf7ae1eec360920b6a13545/scripts/devenv/eudi_pid_nl_1.json"},
+		"dutch-pid-mdoc":    {"NL Wallet", "https://github.com/MinBZK/nl-wallet/blob/8f2a549cc3933e13697bfa98aea23da891380cf6/scripts/devenv/eudi_pid_nl_1_mdoc.json"},
 	}
 	for name, wants := range cases {
 		tpl, err := Load(name, FileLocation(t.TempDir()))

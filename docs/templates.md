@@ -19,20 +19,20 @@ The binary includes 10 predefined templates. They are ordinary template files in
 | `demo-ticket` | sdjwt | The demo issuer's event ticket (`urn:eudi-test:demo-ticket:1`) |
 | `demo-payment-account` | sdjwt | A payment account. The demo issuer issues it as an SCA Attestation for [transaction data](wallet/presenting.md#transaction-data), with an HTTPS `vct`. Its catalogue entry lists that `vct` |
 
-The `pid-*` templates follow the attribute tables of the [EUDI PID Rulebook v1.7](https://github.com/eu-digital-identity-wallet/eudi-doc-attestation-rulebooks-catalog/blob/6d8f7f8422e5bf6c48186005b6835c078f762a67/rulebooks/pid/pid-rulebook.md) and use its example identity Jan Wijnand ('t Hart). The `german-pid-*` templates follow the [German PID Rulebook 1.0.0 consultation draft](https://bmi.usercontent.opencode.de/eudi-wallet/eidas-2.0-architekturkonzept/content/features/PID/german-pid-rulebook/) and use the ERIKA MUSTERMANN specimen identity. The display description of each predefined PID links to its rulebook.
+The `pid-*` templates follow the attribute tables of the [EUDI PID Rulebook v1.7](https://github.com/eu-digital-identity-wallet/eudi-doc-attestation-rulebooks-catalog/blob/6d8f7f8422e5bf6c48186005b6835c078f762a67/rulebooks/pid/pid-rulebook.md) and use its example identity Jan Wijnand ('t Hart). The `german-pid-*` templates follow the [German PID Rulebook 1.0.1](https://bmi.usercontent.opencode.de/eudi-wallet/eidas-2.0-architekturkonzept/content/features/PID/german-pid-rulebook/) and use the ERIKA MUSTERMANN specimen identity. The display description of each predefined PID links to its rulebook.
 
-The `italian-pid-*` templates follow the PID data model of the [IT-Wallet Technical Specifications 1.4.7](https://italia.github.io/eid-wallet-it-docs/releases/1.4.7/en/credential-data-model-pid.html) (§11.2). Their claims match Bianca Rossi from the specimen identity card. The Italian PID has no address. The wallet always discloses `sub`, `date_of_expiry`, `verification`, `issuing_authority` and `issuing_country`. `sub` is an opaque identifier. The templates list it in `unique_claims`, so every credential gets its own, including each copy in a batch. The mdoc carries `sub` and `verification` in `eu.europa.ec.eudi.pid.it.1`. The optional `personal_administrative_number` is left out.
+The `italian-pid-*` templates follow the PID data model of the [IT-Wallet Technical Specifications 1.5.0](https://italia.github.io/eid-wallet-it-docs/releases/1.5.0/en/credential-data-model-pid.html) (§11.2). Their claims match Bianca Rossi from the specimen identity card. The Italian PID has no address. The wallet always discloses `sub`, `date_of_expiry`, `verification`, `issuing_authority` and `issuing_country`. `sub` is an opaque identifier. The templates list it in `unique_claims`, so every credential gets its own, including each copy in a batch. The mdoc carries `sub` and `verification` in `eu.europa.ec.eudi.pid.it.1`. The optional `personal_administrative_number` is left out.
 
-The `dutch-pid-*` templates follow the [working draft of the Dutch PID](https://github.com/MinBZK/nl-wallet/blob/ea1402d2ad96202617bee6771ac1395c73e96322/scripts/devenv/eudi_pid_nl_1.json) in the NL Wallet reference implementation. Their claims match Willeke Liselotte De Bruijn from the specimen identity card. The address, `bsn` and `recovery_code` come from the NL Wallet sample. The draft adds `bsn`, `recovery_code` and `age_over_18` to the EUDI PID. The templates also carry the mandatory EUDI PID attributes, and country values are ISO 3166-1 codes. The `dutch-pid-mdoc` template uses the PID doctype and puts the Dutch attributes in `eu.europa.ec.eudi.pid.nl.1` (ARF PID_04, PID_05 and PID_06). The [NL Wallet mdoc](https://github.com/MinBZK/nl-wallet/blob/8f2a549cc3933e13697bfa98aea23da891380cf6/scripts/devenv/eudi_pid_nl_1_mdoc.json) uses `urn:eudi:pid:nl:1` as doctype and namespace, so a query for that doctype matches nothing here.
+The `dutch-pid-sdjwt` template follows the [current Dutch PID working draft](https://github.com/MinBZK/nl-wallet/blob/4f4032acbd8161b27bf7ae1eec360920b6a13545/scripts/devenv/eudi_pid_nl_1.json) in the NL Wallet reference implementation. Its claims match Willeke Liselotte De Bruijn from the specimen identity card. The address, `bsn`, `recovery_code` and `birth_family_name` come from the NL Wallet sample. That draft does not list the optional EUDI PID claim `age_over_18`. The template also carries the mandatory EUDI PID attributes, and country values are ISO 3166-1 codes. The `dutch-pid-mdoc` template follows the [older NL Wallet mdoc sample](https://github.com/MinBZK/nl-wallet/blob/8f2a549cc3933e13697bfa98aea23da891380cf6/scripts/devenv/eudi_pid_nl_1_mdoc.json), which includes `age_over_18`. It uses the common PID doctype and puts Dutch attributes in `eu.europa.ec.eudi.pid.nl.1` (ARF PID_04, PID_05 and PID_06). The sample uses `urn:eudi:pid:nl:1` as doctype and namespace, so a query for that doctype matches nothing here.
 
-The German rulebook adds national attributes (`birth_name`, `academic_title`, `source_document_type`, `raw_eid_birth_date`, and the age thresholds in `age_equal_or_over`). The EU rulebook defines attributes that the German eID does not have (`sex`, `document_number`, `personal_administrative_number`, `date_of_issuance`, `birth_family_name`). Some shared attributes differ in encoding. The birth name is `birth_name` in the German PID and `birth_family_name` in the EU PID. Both PIDs include the house number in the street address. The EU PID has no separate house number (CIR (EU) 2026/1731). The rulebook's encoding table still lists `address.house_number`.
+The German rulebook adds national attributes (`birth_name`, `title` in SD-JWT or `academic_title` in mdoc, `source_document_type`, `raw_eid_birth_date`, and age thresholds including 13). The EU rulebook defines attributes that the German eID does not have (`sex`, `document_number`, `personal_administrative_number`, `date_of_issuance`, `birth_family_name`). Some shared attributes differ in encoding. The birth name is `birth_name` in the German PID and `birth_family_name` in the EU PID. Both PIDs include the house number in the street address. The EU PID has no separate house number (CIR (EU) 2026/1731). The rulebook's encoding table still lists `address.house_number`.
 
 The German SD-JWT PID has the type `urn:eudi:pid:de:1`. It matches a request for the country-independent PID `urn:eudi:pid:1`. See [credential type inheritance](wallet.md#credential-type-inheritance).
 
 The German mdoc PID uses 2 namespaces:
 
 - `eu.europa.ec.eudi.pid.1` for European elements
-- `eu.europa.ec.eudi.pid.de.1` for national additions: `birth_name`, `academic_title`, `source_document_type`, `raw_eid_birth_date` and `age_over_*`
+- `eu.europa.ec.eudi.pid.de.1` for national additions: `birth_name`, `academic_title`, `source_document_type`, `raw_eid_birth_date` and `age_over_*` (including `age_over_13`)
 
 Its doctype is `eu.europa.ec.eudi.pid.1`, like every PID. A claim key written as `namespace:element` selects that namespace. Other keys use the template's namespace. Recognized date attributes use ISO 18013-5 CBOR tags: full-date (1004) for a calendar day and tdate (0) for a timestamp. The namespace and attribute name determine the encoding. The German `raw_eid_birth_date` is encoded as a text string.
 
@@ -50,7 +50,7 @@ Predefined templates are compiled into the binary as template files, together wi
 
 Each name has one file. 2 files such as `employee-card.json` and `employee-card.yaml` cause an error, and the error lists both files. The wallet saves templates as JSON. A template saved under the name of a YAML file replaces that file with a JSON file. Deleting a template deletes its file in either format.
 
-`--templates-dir` points the wallet, the issue commands, and the `templates` commands at another directory, for example a folder in your project. The wallet saves and deletes templates there.
+`--templates-dir` points the wallet, the issue commands, and the `templates` commands at the writable directory for stored templates. The wallet saves new templates and edits there, and deletes them from there. It defaults to `<wallet-dir>/templates/`.
 
 ```bash
 eudi wallet serve --templates-dir ./my-templates
@@ -58,7 +58,13 @@ eudi issue sdjwt --template employee-card --templates-dir ./my-templates
 eudi templates list --templates-dir ./my-templates
 ```
 
-For templates that belong to your configuration, such as a container mount, use `wallet serve --templates` instead. The wallet offers these templates read-only, and a file can hold several of them. See [configuration files](wallet/config-files.md#templates-from-files).
+`wallet serve --templates` has a different purpose. It adds read-only templates from configuration files, such as files mounted into a container. A file can hold one template or a list. If a configured template has the same name as a stored or built-in template, the configured one takes precedence and cannot be edited or deleted through the wallet. Use both flags when the wallet needs fixed templates from configuration and writable storage for other templates:
+
+```bash
+eudi wallet serve --templates ./configured-templates.yaml --templates-dir ./wallet-templates
+```
+
+See [configuration files](wallet/config-files.md#templates-from-files).
 
 ```json
 {
@@ -379,4 +385,4 @@ Pasting a template into the editor's JSON view imports it. The JSON view also ac
 
 For a catalogue entry made in the UI, the category sets the default level of security, and an empty trusted list links the category's list.
 
-On a public demo, visitors can save templates too. They can't change or delete the predefined templates or the operator's templates (those present at startup). A visitor template stores its images. A linked image is fetched once when the template is saved. A demo keeps at most 50 visitor templates, and a reset deletes them.
+On a public demo, visitors can save templates too. They can't change or delete the predefined templates or the templates loaded from configuration at startup. A visitor template stores its images. A linked image is fetched once when the template is saved. A demo keeps at most 50 visitor templates, and a reset deletes them.

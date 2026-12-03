@@ -97,7 +97,8 @@ type walletServeOptions struct {
 	ImprintFile              string
 	Theme                    string
 	NewsFile                 string
-	DemoConsentAPI           bool
+	ConsentAPI               bool
+	LegacyConsentAPI         bool
 	Detached                 bool
 	ServeTLS                 bool
 	DemoVerifierIssuerCAs    []string
@@ -137,8 +138,26 @@ openid-credential-offer://, haip-vci:// and eu-eaa-offer://.
 
 Every flag can also be set as EUDI_DEV_<FLAG>, such as EUDI_DEV_BASE_URL for --base-url. A flag on the command line wins.`,
 		PreRunE: func(cmd *cobra.Command, args []string) error {
+			consentAPIFlag := cmd.Flags().Changed("consent-api")
+			legacyConsentAPIFlag := cmd.Flags().Changed("demo-consent-api")
+			consentAPIFlagValue := opts.ConsentAPI
+			legacyConsentAPIFlagValue := opts.LegacyConsentAPI
 			if err := applyServeEnv(cmd.Flags(), &opts); err != nil {
 				return err
+			}
+			// The compatibility flag has a separate environment variable. Resolve
+			// the shared policy after reading both, with an explicit flag taking
+			// precedence over the other spelling's environment variable.
+			if consentAPIFlag {
+				opts.ConsentAPI = consentAPIFlagValue
+			} else if legacyConsentAPIFlag {
+				opts.ConsentAPI = legacyConsentAPIFlagValue
+			} else if cmd.Flags().Changed("consent-api") {
+				// The canonical environment variable already set opts.ConsentAPI.
+			} else if cmd.Flags().Changed("demo-consent-api") {
+				opts.ConsentAPI = opts.LegacyConsentAPI
+			} else {
+				opts.ConsentAPI = !opts.Demo
 			}
 			// The root command applies --no-color before the environment is read.
 			applyNoColor()
@@ -189,7 +208,9 @@ Every flag can also be set as EUDI_DEV_<FLAG>, such as EUDI_DEV_BASE_URL for --b
 	cmd.Flags().StringVar(&opts.DemoReset, "demo-reset", "1h", "When to restore the clean demo baseline: an interval (24h), a daily wall-clock time (00:00), or one with a timezone (\"00:00 Europe/Berlin\"). 0 disables. Requires --demo")
 	cmd.Flags().StringVar(&opts.Theme, "theme", "", "Theme directory with theme.css, theme.yaml, a logo and a favicon. Missing files and colors come from the built-in theme. See docs/wallet/themes.md")
 	cmd.Flags().StringVar(&opts.ImprintFile, "imprint-file", "", "HTML snippet with the site operator's legal notice, served at /imprint (required for public EU hosting)")
-	cmd.Flags().BoolVar(&opts.DemoConsentAPI, "demo-consent-api", false, "Let API and CLI clients answer consent requests on a public demo. By default only the web UI answers them, so a client doesn't answer another visitor's request by mistake. Requires --demo")
+	cmd.Flags().BoolVar(&opts.ConsentAPI, "consent-api", false, "Let API and CLI clients answer consent requests. Defaults to false with --demo and true otherwise")
+	cmd.Flags().BoolVar(&opts.LegacyConsentAPI, "demo-consent-api", true, "")
+	_ = cmd.Flags().MarkHidden("demo-consent-api")
 	cmd.Flags().StringVar(&opts.NewsFile, "news-file", "", "HTML snippet with news for visitors of a public demo, shown once in a popup and again from the footer link. Requires --demo")
 	cmd.Flags().BoolVar(&opts.ServeTLS, "serve-tls", false, "Serve an https --base-url with the wallet's own TLS certificate instead of an external TLS terminator. The HTTP port stays open too")
 	cmd.Flags().StringArrayVar(&opts.DemoVerifierIssuerCAs, "demo-verifier-issuer-ca", nil, "PEM file with extra issuer CA certificates for the demo verifier, in addition to the providers on the wallet's trusted lists (repeatable). Use it for credentials issued outside this wallet, such as in an OIDF conformance suite run")
@@ -600,9 +621,6 @@ func runWalletServe(cmd *cobra.Command, opts *walletServeOptions) error {
 	if opts.NewsFile != "" && !opts.Demo {
 		return fmt.Errorf("--news-file requires --demo")
 	}
-	if opts.DemoConsentAPI && !opts.Demo {
-		return fmt.Errorf("--demo-consent-api requires --demo")
-	}
 	if opts.Theme != "" {
 		theme, err := webui.LoadTheme(opts.Theme)
 		if err != nil {
@@ -738,7 +756,7 @@ func runWalletServe(cmd *cobra.Command, opts *walletServeOptions) error {
 		}
 	}
 	demoOpts.Baseline = baseline
-	demoOpts.ConsentAPI = opts.DemoConsentAPI
+	demoOpts.ConsentAPI = opts.ConsentAPI
 
 	for _, path := range opts.CredFiles {
 		if err := w.ImportCredentialFromFile(path); err != nil {
@@ -900,6 +918,7 @@ func runWalletServe(cmd *cobra.Command, opts *walletServeOptions) error {
 			return err
 		}
 	}
+	srv.SetConsentAPI(opts.ConsentAPI)
 	// Embed the credential decoder UI so stored credentials can be inspected
 	// from the wallet UI. Its links refer to a credential by id.
 	srv.Mount("/decoder", web.NewMuxWithOptions(web.MuxOptions{
