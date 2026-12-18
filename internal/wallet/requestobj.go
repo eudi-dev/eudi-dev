@@ -90,11 +90,35 @@ func BuildWalletMetadata(w *Wallet, clientID string) map[string]any {
 	return meta
 }
 
+// rejectFederationRequestURI examines all outer client identifiers and an inline
+// object before fetching a request_uri. A client identifier only available
+// after a native fetch is rejected by the diagnostic validation instead.
+func (w *Wallet) rejectFederationRequestURI(values url.Values) error {
+	if !w.Conformance().OpenIDFederation {
+		return nil
+	}
+	for _, clientID := range values["client_id"] {
+		if oid4vp.IsFederationClientID(clientID) {
+			return fmt.Errorf("OpenID Federation request_uri is not supported by this diagnostic feature")
+		}
+	}
+	for _, raw := range values["request"] {
+		_, payload, _, err := format.ParseJWTParts(raw)
+		if clientID, _ := payload["client_id"].(string); err == nil && oid4vp.IsFederationClientID(clientID) {
+			return fmt.Errorf("OpenID Federation request_uri is not supported by this diagnostic feature")
+		}
+	}
+	return nil
+}
+
 // MakeFetchRequestURI includes wallet_metadata and wallet_nonce in POST requests. An empty
 // method uses GET. Encrypted responses are decrypted when the wallet has an encryption
 // key.
 func MakeFetchRequestURI(w *Wallet, logFn func(string, ...any)) func(url, method, clientID string) (string, error) {
 	return func(requestURI, method, clientID string) (string, error) {
+		if w.Conformance().OpenIDFederation && oid4vp.IsFederationClientID(clientID) {
+			return "", fmt.Errorf("OpenID Federation request_uri is not supported by this diagnostic feature")
+		}
 		var fetched *fetchedRequestObject
 		var err error
 		if method == "post" {

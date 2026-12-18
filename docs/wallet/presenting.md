@@ -57,6 +57,7 @@ eudi wallet accept 'openid-credential-offer://...' --tx-code 123456
 | `--key-attestation-proof-key` | `kid` | How a jwt proof with a key attestation names its signing key: `kid` `"0"`, `jwk` or `none` |
 | `--vci-version`         | `1.0`    | OpenID4VCI feature level as a client: `1.0` or `1.1` |
 | `--experimental`        | `false`  | Turn on every [experimental feature](serve.md#experimental-features). A feature flag on the command line wins |
+| `--openid-federation` | `false` | Experimental [signature diagnostic](serve.md#openid-federation). Trust configuration is available on `wallet serve`; the feature cannot release a presentation |
 | `--transaction-data`    | `false`  | Experimental. Accept `transaction_data` in presentation requests (see [transaction data](#transaction-data)) |
 | `--transaction-data-type` | None   | Accept another transaction data type besides the TS12 types. Takes effect only with `--transaction-data` (repeatable) |
 | `--delegate-sd-jwt` | `false` | Experimental. Accept the transaction data type `delegate` and answer it with a [Delegate SD-JWT](#delegation-with-a-delegate-sd-jwt) (draft-ietf-oauth-delegate-sd-jwt-00). Takes effect only with `--transaction-data` |

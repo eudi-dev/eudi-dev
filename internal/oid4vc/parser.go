@@ -259,6 +259,11 @@ func parseVPParams(q url.Values, opts ParseOptions) (RequestType, any, error) {
 	}
 
 	if requestURI := q.Get("request_uri"); requestURI != "" {
+		if opts.BeforeRequestURIFetch != nil {
+			if err := opts.BeforeRequestURIFetch(q); err != nil {
+				return TypeVP, nil, err
+			}
+		}
 		req.RequestURI = requestURI
 		method := req.RequestURIMethod
 		if method == "" {

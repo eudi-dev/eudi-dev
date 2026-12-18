@@ -31,13 +31,15 @@ type Settings struct {
 	TransactionData bool `json:"transaction_data"`
 	// DelegateSDJWT accepts the transaction data type delegate and answers it
 	// with a Delegate SD-JWT (ADR-0033). It needs TransactionData.
-	DelegateSDJWT bool `json:"delegate_sd_jwt"`
+	DelegateSDJWT    bool `json:"delegate_sd_jwt"`
+	OpenIDFederation bool `json:"openid_federation"`
 }
 
 // Patch holds changes to the switches.
 type Patch struct {
-	TransactionData *bool `json:"transaction_data,omitempty"`
-	DelegateSDJWT   *bool `json:"delegate_sd_jwt,omitempty"`
+	TransactionData  *bool `json:"transaction_data,omitempty"`
+	DelegateSDJWT    *bool `json:"delegate_sd_jwt,omitempty"`
+	OpenIDFederation *bool `json:"openid_federation,omitempty"`
 }
 
 // AllFlag is the command line flag that turns every feature on, without the
@@ -81,9 +83,17 @@ var DelegateSDJWT = Feature{
 	patch:   func(p Patch) *bool { return p.DelegateSDJWT },
 }
 
+// OpenIDFederation checks request object signatures using configured Federation trust anchors.
+var OpenIDFederation = Feature{
+	Name: "OpenID Federation", Flag: "openid-federation", Setting: "openid_federation",
+	Help:    "Experimental. Verify signed by-value OpenID4VP requests using a direct OpenID Federation trust chain. Requires wallet serve --federation-config. Presentation is unavailable",
+	setting: func(s *Settings) *bool { return &s.OpenIDFederation },
+	patch:   func(p Patch) *bool { return p.OpenIDFederation },
+}
+
 // All lists every experimental feature.
 func All() []Feature {
-	return []Feature{TransactionData, DelegateSDJWT}
+	return []Feature{TransactionData, DelegateSDJWT, OpenIDFederation}
 }
 
 // On reports whether the feature is on in s.
@@ -115,10 +125,13 @@ func (s Settings) Delegates() bool {
 
 // Effective lists the features that are on and have an effect.
 func (s Settings) Effective() []Feature {
-	if !s.TransactionData {
-		return nil
+	if s.TransactionData {
+		return s.Active()
 	}
-	return s.Active()
+	if s.OpenIDFederation {
+		return []Feature{OpenIDFederation}
+	}
+	return nil
 }
 
 // Apply changes the switches of s that p contains.

@@ -145,6 +145,7 @@ func NewServer(w *Wallet, port int, onSave func()) *Server {
 	w.saveMutation = s.saveMutation
 	// Read logFunc lazily because SetLogger may run after NewServer.
 	s.parseOpts = oid4vc.ParseOptions{
+		BeforeRequestURIFetch: w.rejectFederationRequestURI,
 		FetchRequestURI: MakeFetchRequestURI(w, func(format string, args ...any) {
 			s.log(format, args...)
 		}),

@@ -18,6 +18,7 @@ package oid4vc
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 )
 
@@ -104,6 +105,8 @@ type RequestObjectJWT struct {
 
 type ParseOptions struct {
 	HTTPClient *http.Client
+	// BeforeRequestURIFetch may refuse a request before the native fetch.
+	BeforeRequestURIFetch func(url.Values) error
 	// FetchRequestURI retrieves the request object from request_uri. method is
 	// "get" or "post". When nil, format.FetchURL sends a GET for either method.
 	FetchRequestURI func(url string, method string, clientID string) (string, error)

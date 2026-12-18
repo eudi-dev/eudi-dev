@@ -384,6 +384,9 @@ func buildPlainAuthorizationErrorResponse(errorCode, errorDescription, state str
 }
 
 func (w *Wallet) buildAuthorizationResponse(vpResult *VPTokenMapResult, idToken, state string, params *oid4vp.Request) (*oid4vp.AuthorizationResponseEnvelope, error) {
+	if w.federationDeliveryBlocked(params) {
+		return nil, errFederationDiagnosticOnly
+	}
 	var vpToken any
 	if vpResult != nil {
 		vpToken = vpResult.VPToken()
@@ -446,6 +449,9 @@ func answerResponseMode(params *oid4vp.Request) string {
 var errFragmentWithoutRedirect = errors.New("response_mode fragment needs a redirect_uri")
 
 func (w *Wallet) buildAuthorizationErrorResponse(errorCode, errorDescription, state string, params *oid4vp.Request) (*oid4vp.AuthorizationResponseEnvelope, error) {
+	if w.federationDeliveryBlocked(params) {
+		return nil, errFederationDiagnosticOnly
+	}
 	responseMode := answerResponseMode(params)
 
 	// A Digital Credentials API error is never encrypted, whatever the response
