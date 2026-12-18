@@ -74,3 +74,11 @@ func TestWarnMentionsTheFeatureAndItsFlag(t *testing.T) {
 		t.Errorf("without a feature: %q, want no output", out.String())
 	}
 }
+
+func TestFederationIsIndependentOfTransactionData(t *testing.T) {
+	s := Settings{OpenIDFederation: true, DelegateSDJWT: true}
+	effective := s.Effective()
+	if len(effective) != 1 || effective[0].Flag != OpenIDFederation.Flag || s.Delegates() {
+		t.Fatalf("unexpected effective features: %+v", effective)
+	}
+}

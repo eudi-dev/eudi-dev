@@ -74,6 +74,8 @@ type Wallet struct {
 	// for providers and lists added by users. With --arf the signer of a fetched
 	// trusted list must chain to a CA of --trusted-list-ca or to the wallet CA.
 	TrustSettings trustedlists.Settings `json:"-"`
+	// FederationVerifier is configured at startup and has no runtime settings API.
+	FederationVerifier *oid4vp.FederationVerifier `json:"-"`
 	// Keeps HTTPS image URLs so the browser fetches them on demand. HTTP images,
 	// data URIs and template images are still stored. By default every image is
 	// fetched through the restricted HTTP client and stored.
@@ -383,6 +385,7 @@ func (c ConformanceSettings) checks() oid4vp.Checks {
 		TransactionData:      c.TransactionData,
 		TransactionDataTypes: c.acceptedTransactionDataTypes(),
 		DelegateSDJWT:        c.Delegates(),
+		OpenIDFederation:     c.OpenIDFederation,
 	}
 }
 

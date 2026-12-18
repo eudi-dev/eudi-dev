@@ -85,6 +85,7 @@ type walletServeOptions struct {
 	Docker                   bool
 	PreferredFormat          string
 	Conformance              *conformanceFlags
+	FederationConfig         string
 	AdhocDisplayImages       bool
 	DemoIssuerClientAuth     string
 	DemoIssuerKeyAttest      string
@@ -183,6 +184,7 @@ Every flag can also be set as EUDI_DEV_<FLAG>, such as EUDI_DEV_BASE_URL for --b
 	cmd.Flags().StringVar(&opts.ConfigDir, "config", "", "Directory with the configuration files: templates, transaction-templates, catalog, relying-parties and credentials, each as a subdirectory or as a .yaml, .yml or .json file of that name. An input can't also be set by its own flag")
 	cmd.Flags().BoolVar(&opts.NoBuiltins, "no-builtins", false, "Leave out the built-in templates and the demo verifier. The wallet serves only the content from --config")
 	cmd.Flags().DurationVar(&opts.ConfigReload, "config-reload", 0, "Read the configuration files again at this interval, such as 30s, and apply a change once two reads in a row agree. 0 (the default) reads them once at startup")
+	cmd.Flags().StringVar(&opts.FederationConfig, "federation-config", "", "JSON file with OpenID Federation trust anchors and allowed HTTPS origins")
 	cmd.Flags().BoolVar(&opts.Check, "check", false, "Load the configuration into a fresh wallet in memory, print what it holds and exit without serving")
 	cmd.Flags().BoolVar(&opts.PID, "pid", false, "Issue the default PID credentials (SD-JWT VC and mdoc) at startup")
 	cmd.Flags().StringVar(&opts.KeyPath, "key", "", "Holder private key file (PEM/JWK). Uses the stored key or auto-generates one if omitted")
@@ -203,7 +205,7 @@ Every flag can also be set as EUDI_DEV_<FLAG>, such as EUDI_DEV_BASE_URL for --b
 	cmd.Flags().StringVar(&opts.VCIClientID, "vci-client-id", "", "Fixed client ID for OID4VCI flows. Unset, flows with attestation-based client authentication use a client ID derived from the wallet provider key, and other flows use the wallet origin")
 	cmd.Flags().StringVar(&opts.IssuerName, "issuer-name", "", "Display name of the wallet's issuer. Shown on its pages, in its issuer metadata and on issued credentials (default: the demo issuer's name)")
 	cmd.Flags().StringVar(&opts.VCIRedirectURI, "vci-redirect-uri", "", "Redirect URI for OpenID4VCI authorization code flows (default /callback of the wallet origin)")
-	cmd.Flags().BoolVar(&opts.Demo, "demo", false, "Public demo profile: implies --pid (not with --no-builtins), --mode debug, --haip, --arf, --vci-version 1.1 and --experimental (all overridable), disables process/filesystem endpoints, blocks fetches to loopback and private networks unless --allow-private-networks is given, ignores $EUDI_DEV_AUTO_ACCEPT")
+	cmd.Flags().BoolVar(&opts.Demo, "demo", false, "Public demo profile: implies --pid (not with --no-builtins), --mode debug, --haip, --arf, --vci-version 1.1 and the existing transaction data and delegation experimental features (all overridable), disables process/filesystem endpoints, blocks fetches to loopback and private networks unless --allow-private-networks is given, ignores $EUDI_DEV_AUTO_ACCEPT")
 	addAllowPrivateNetworksFlag(cmd, &opts.AllowPrivateNetworks, "With --demo it also allows loopback. Keep that off on a host that faces the internet. ")
 	cmd.Flags().StringVar(&opts.DemoReset, "demo-reset", "1h", "When to restore the clean demo baseline: an interval (24h), a daily wall-clock time (00:00), or one with a timezone (\"00:00 Europe/Berlin\"). 0 disables. Requires --demo")
 	cmd.Flags().StringVar(&opts.Theme, "theme", "", "Theme directory with theme.css, theme.yaml, a logo and a favicon. Missing files and colors come from the built-in theme. See docs/wallet/themes.md")
@@ -314,6 +316,9 @@ func serveConformance(cmd *cobra.Command, opts *walletServeOptions) (walletConfo
 	conformance, err := opts.Conformance.resolve()
 	if err != nil {
 		return walletConformance{}, err
+	}
+	if opts.Demo && !cmd.Flags().Changed(experimental.AllFlag) && !cmd.Flags().Changed(experimental.OpenIDFederation.Flag) {
+		conformance.settings.OpenIDFederation = false
 	}
 	experimental.Warn(cmd.ErrOrStderr(), conformance.settings.Effective())
 	return conformance, nil
@@ -637,6 +642,11 @@ func runWalletServe(cmd *cobra.Command, opts *walletServeOptions) error {
 		return err
 	}
 	conformance.apply(w)
+	if opts.FederationConfig != "" || cmd.Flags().Changed("federation-config") {
+		if err := configureServeFederation(w, opts.FederationConfig, opts.Demo); err != nil {
+			return fmt.Errorf("--federation-config: %w", err)
+		}
+	}
 	if err := applyWalletOutbound(w); err != nil {
 		return err
 	}

@@ -115,6 +115,8 @@ type Request struct {
 	// Findings are the checks that failed in debug mode. The consent dialog
 	// and the API response list them.
 	Findings findings.List
+	// FederationSignatureVerified records only the diagnostic signature and chain check.
+	FederationSignatureVerified bool
 	// Warnings list ignored deviations, such as parameters unused by the
 	// Digital Credentials API. They never refuse a request.
 	Warnings findings.List
