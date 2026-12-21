@@ -19,6 +19,7 @@
 package typemetadata
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"mime"
@@ -81,6 +82,9 @@ type Metadata struct {
 	// them.
 	Category             string                         `json:"category,omitempty"`
 	TransactionDataTypes map[string]TransactionDataType `json:"transaction_data_types,omitempty"`
+	// RetrievedUILabels are the catalogues retrieved from ui_labels_uri, by
+	// transaction data type.
+	RetrievedUILabels map[string]map[string][]UILabel `json:"retrieved_ui_labels,omitempty"`
 	// Expires is when the documents must be retrieved again (RFC 9111). It is
 	// zero when integrity metadata covers every document (§5.3.4).
 	Expires time.Time `json:"expires,omitzero"`
@@ -155,8 +159,10 @@ type Resolver struct {
 }
 
 // Resolve retrieves the Type Metadata of vct and of every type it extends,
-// and applies the extensions. integrity is the vct#integrity claim.
-func (r Resolver) Resolve(vct, integrity string) (*Metadata, error) {
+// and applies the extensions. It also retrieves the UI labels that
+// transaction_data_types reference (EUDI TS12 v1.0.1 §4.1). integrity holds
+// the #integrity claims of the credential.
+func (r Resolver) Resolve(vct string, integrity IntegrityClaims) (*Metadata, error) {
 	now := time.Now
 	if r.Now != nil {
 		now = r.Now
@@ -164,7 +170,7 @@ func (r Resolver) Resolve(vct, integrity string) (*Metadata, error) {
 	var docs []Document
 	var expires time.Time
 	seen := map[string]bool{}
-	ref, refIntegrity := vct, integrity
+	ref, refIntegrity := vct, integrity.VCT
 	for {
 		if seen[ref] {
 			return nil, processingErrorf("§7.4", "the type %s extends itself through %s", vct, ref)
@@ -177,8 +183,8 @@ func (r Resolver) Resolve(vct, integrity string) (*Metadata, error) {
 		if err != nil {
 			return nil, err
 		}
-		if refIntegrity == "" && (expires.IsZero() || lifetime.Before(expires)) {
-			expires = lifetime
+		if refIntegrity == "" {
+			expires = earliest(expires, lifetime)
 		}
 		docs = append(docs, doc)
 		if doc.Extends == "" {
@@ -186,14 +192,76 @@ func (r Resolver) Resolve(vct, integrity string) (*Metadata, error) {
 		}
 		ref, refIntegrity = doc.Extends, doc.ExtendsIntegrity
 	}
-	return merge(docs, expires)
+	m, err := merge(docs, expires)
+	if err != nil {
+		return nil, err
+	}
+	r.retrieveUILabels(m, integrity, now())
+	return m, nil
 }
 
-// fetch retrieves one document (§3, §5.3.1) and returns it with the end of
-// its freshness lifetime.
+// retrieveUILabels retrieves the catalogue of each transaction data type
+// that references one by ui_labels_uri. A catalogue that is not available
+// leaves the type without labels, and the consent dialog uses its own.
+func (r Resolver) retrieveUILabels(m *Metadata, integrity IntegrityClaims, now time.Time) {
+	for typ, entry := range m.TransactionDataTypes {
+		if entry.UILabelsURI == "" || entry.UILabels != nil {
+			continue
+		}
+		var labels map[string][]UILabel
+		refIntegrity := integrity.reference(typ, "ui_labels_uri")
+		lifetime, err := r.get(entry.UILabelsURI, refIntegrity, "UI labels", now, func(body []byte) error {
+			return json.Unmarshal(body, &labels)
+		})
+		if err != nil || labels == nil {
+			continue
+		}
+		if refIntegrity == "" {
+			m.Expires = earliest(m.Expires, lifetime)
+		}
+		if m.RetrievedUILabels == nil {
+			m.RetrievedUILabels = map[string]map[string][]UILabel{}
+		}
+		m.RetrievedUILabels[typ] = labels
+	}
+}
+
+// earliest is the earlier of two freshness lifetimes. Zero means none.
+func earliest(a, b time.Time) time.Time {
+	if a.IsZero() || b.Before(a) {
+		return b
+	}
+	return a
+}
+
+// fetch retrieves one Type Metadata document (§3, §5.3.1) and returns it with
+// the end of its freshness lifetime.
 func (r Resolver) fetch(ref, integrity string, now time.Time) (Document, time.Time, error) {
+	var doc Document
+	lifetime, err := r.get(ref, integrity, "Type Metadata", now, func(body []byte) error {
+		parsed, err := parseDocument(body)
+		if processing := (*ProcessingError)(nil); errors.As(err, &processing) {
+			return err
+		}
+		if err != nil {
+			return retrievalErrorf("§5.2", "the Type Metadata at %s: %v", ref, err)
+		}
+		// §5.3: the vct of the document must be identical to the reference.
+		if parsed.VCT != ref {
+			return retrievalErrorf("§5.3", "the Type Metadata at %s describes the type %q", ref, parsed.VCT)
+		}
+		doc = parsed
+		return nil
+	})
+	return doc, lifetime, err
+}
+
+// get retrieves a JSON document over HTTPS (§3, §5.3.1), checks it against
+// integrity (§6) and hands it to parse. It returns the end of the document's
+// freshness lifetime. noun names the document in errors.
+func (r Resolver) get(ref, integrity, noun string, now time.Time, parse func([]byte) error) (time.Time, error) {
 	if !IsRetrievable(ref) {
-		return Document{}, time.Time{}, retrievalErrorf("§5.3.1", "the wallet retrieves Type Metadata only from an HTTPS URL, not from %s", ref)
+		return time.Time{}, retrievalErrorf("§5.3.1", "the wallet retrieves %s only from an HTTPS URL, not from %s", noun, ref)
 	}
 	client := *r.Client
 	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
@@ -216,43 +284,40 @@ func (r Resolver) fetch(ref, integrity string, now time.Time) (Document, time.Ti
 
 	req, err := http.NewRequest(http.MethodGet, ref, nil)
 	if err != nil {
-		return Document{}, time.Time{}, report(retrievalErrorf("§5.3.1", "requesting %s: %v", ref, err))
+		return time.Time{}, report(retrievalErrorf("§5.3.1", "requesting %s: %v", ref, err))
 	}
 	req.Header.Set("Accept", "application/json")
 	resp, err := client.Do(req)
 	if err != nil {
-		return Document{}, time.Time{}, report(retrievalErrorf("§5.3.1", "retrieving %s: %v", ref, err))
+		return time.Time{}, report(retrievalErrorf("§5.3.1", "retrieving %s: %v", ref, err))
 	}
 	defer resp.Body.Close()
 	retrieval.Status = resp.StatusCode
-	body, err := format.ReadRemoteBody(resp.Body, "Type Metadata")
+	body, err := format.ReadRemoteBody(resp.Body, noun)
 	retrieval.Body = string(body)
 	if err != nil {
-		return Document{}, time.Time{}, report(retrievalErrorf("§3", "reading %s: %v", ref, err))
+		return time.Time{}, report(retrievalErrorf("§3", "reading %s: %v", ref, err))
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return Document{}, time.Time{}, report(retrievalErrorf("§3", "%s answered with HTTP %d", ref, resp.StatusCode))
+		return time.Time{}, report(retrievalErrorf("§3", "%s answered with HTTP %d", ref, resp.StatusCode))
 	}
 	if mediaType, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type")); mediaType != "application/json" {
-		return Document{}, time.Time{}, report(retrievalErrorf("§5.3.1", "%s has the media type %q, not application/json", ref, resp.Header.Get("Content-Type")))
+		return time.Time{}, report(retrievalErrorf("§5.3.1", "%s has the media type %q, not application/json", ref, resp.Header.Get("Content-Type")))
 	}
 	if integrity != "" {
 		if err := VerifyIntegrity(body, integrity); err != nil {
-			return Document{}, time.Time{}, report(retrievalErrorf("§6", "the Type Metadata at %s: %v", ref, err))
+			return time.Time{}, report(retrievalErrorf("§6", "the %s at %s: %v", noun, ref, err))
 		}
 	}
-	doc, err := parseDocument(body)
-	if processing := (*ProcessingError)(nil); errors.As(err, &processing) {
-		return Document{}, time.Time{}, report(err)
+	if err := parse(body); err != nil {
+		var processing *ProcessingError
+		var retrieval *RetrievalError
+		if !errors.As(err, &processing) && !errors.As(err, &retrieval) {
+			err = retrievalErrorf("", "the %s at %s: %v", noun, ref, err)
+		}
+		return time.Time{}, report(err)
 	}
-	if err != nil {
-		return Document{}, time.Time{}, report(retrievalErrorf("§5.2", "the Type Metadata at %s: %v", ref, err))
-	}
-	// §5.3: the vct of the document must be identical to the reference.
-	if doc.VCT != ref {
-		return Document{}, time.Time{}, report(retrievalErrorf("§5.3", "the Type Metadata at %s describes the type %q", ref, doc.VCT))
-	}
-	return doc, freshUntil(resp.Header, now), report(nil)
+	return freshUntil(resp.Header, now), report(nil)
 }
 
 // freshUntil is the end of the freshness lifetime of a response (RFC 9111

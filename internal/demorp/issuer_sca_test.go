@@ -78,8 +78,9 @@ func decodeTLSAnswer(t *testing.T, target string, res *http.Response, err error)
 }
 
 // EUDI TS12 v1.0.1 §3 and §4.1: the payment account is an SCA Attestation
-// whose Type Metadata lists the four TS12 types, and the credential pins the
-// document with vct#integrity (§4.1.2).
+// whose Type Metadata lists the four TS12 types. The login risk type
+// references its UI labels by ui_labels_uri. The credential pins both
+// documents with #integrity claims (§4.1.2).
 func TestThePaymentAccountIsAnSCAAttestation(t *testing.T) {
 	w, ts := walletWithPaymentAccount(t)
 	vct := ts.URL + "/issuer" + paymentAccountTypePath
@@ -93,9 +94,12 @@ func TestThePaymentAccountIsAnSCAAttestation(t *testing.T) {
 	}
 	for _, typ := range oid4vp.TS12TransactionDataTypes {
 		entry, ok := cred.TypeMetadata.TransactionDataTypes[typ]
-		if !ok || string(entry.Schema) != `"`+typ+`"` || len(entry.UILabels["affirmative_action_label"]) == 0 {
+		if !ok || string(entry.Schema) != `"`+typ+`"` || len(cred.TypeMetadata.UILabels(typ)[typemetadata.LabelAffirmativeAction]) == 0 {
 			t.Errorf("transaction_data_types[%s] = %+v, want its schema URN and an affirmative label", typ, entry)
 		}
+	}
+	if uri := cred.TypeMetadata.TransactionDataTypes[loginRiskType].UILabelsURI; uri != vct+"/login-risk-labels" {
+		t.Errorf("ui_labels_uri of %s = %q", loginRiskType, uri)
 	}
 
 	res, err := ts.Client().Get(vct)
@@ -110,6 +114,16 @@ func TestThePaymentAccountIsAnSCAAttestation(t *testing.T) {
 	}
 	if got := token.Payload["vct#integrity"]; got != typemetadata.Integrity(document) {
 		t.Errorf("vct#integrity = %v, want the integrity of the served document", got)
+	}
+	labels, err := ts.Client().Get(vct + "/login-risk-labels")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer labels.Body.Close()
+	catalogue, _ := io.ReadAll(labels.Body)
+	claim := "transaction_data_types['" + loginRiskType + "'].ui_labels_uri#integrity"
+	if got := token.Payload[claim]; got != typemetadata.Integrity(catalogue) {
+		t.Errorf("%s = %v, want the integrity of the served catalogue", claim, got)
 	}
 }
 

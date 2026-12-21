@@ -23,6 +23,8 @@ import (
 	"errors"
 	"fmt"
 	"hash"
+	"maps"
+	"slices"
 	"strings"
 )
 
@@ -114,4 +116,53 @@ func VerifyIntegrity(document []byte, metadata string) error {
 func Integrity(document []byte) string {
 	sum := sha256.Sum256(document)
 	return "sha256-" + base64.StdEncoding.EncodeToString(sum[:])
+}
+
+// IntegrityClaims are the #integrity claims of a credential: vct#integrity
+// for its Type Metadata (§6) and one claim for each document linked from
+// transaction_data_types (EUDI TS12 v1.0.1 §4.1.2).
+type IntegrityClaims struct {
+	VCT string
+	// References maps a claim name without its #integrity suffix, such as
+	// transaction_data_types['urn:eudi:sca:payment:1'].ui_labels_uri, to its
+	// integrity metadata.
+	References map[string]string
+}
+
+// IntegrityClaimsOf reads the #integrity claims of a credential payload.
+func IntegrityClaimsOf(payload map[string]any) IntegrityClaims {
+	claims := IntegrityClaims{}
+	for name, value := range payload {
+		text, _ := value.(string)
+		ref, ok := strings.CutSuffix(name, "#integrity")
+		switch {
+		case !ok || text == "":
+		case ref == "vct":
+			claims.VCT = text
+		case strings.HasPrefix(ref, "transaction_data_types["):
+			if claims.References == nil {
+				claims.References = map[string]string{}
+			}
+			claims.References[ref] = text
+		}
+	}
+	return claims
+}
+
+// reference is the integrity metadata for the document at member of the
+// transaction data type typ. §4.1.2 addresses the type with
+// bracket notation, as in transaction_data_types['urn:eudi:sca:payment:1'].
+func (c IntegrityClaims) reference(typ, member string) string {
+	return c.References["transaction_data_types['"+typ+"']."+member]
+}
+
+// Key identifies the claims, so credentials with the same claims share their
+// Type Metadata.
+func (c IntegrityClaims) Key() string {
+	names := slices.Sorted(maps.Keys(c.References))
+	parts := []string{c.VCT}
+	for _, name := range names {
+		parts = append(parts, name+"="+c.References[name])
+	}
+	return strings.Join(parts, "\n")
 }

@@ -2381,6 +2381,11 @@ test.describe("Custom verifier request builder", () => {
 
     await present(page, schemeURI);
     await expect(page.locator("#consent-transaction-0-summary")).toHaveText("Pay €99.90 to Bike Shop");
+    // TS12 §3.3.3: the UI labels of the payment account's Type Metadata.
+    await expect(page.locator("#consent-transaction-0-label")).toHaveText("Confirm your payment Experimental");
+    await expect(page.locator("#consent-transaction-0-hint")).toContainText("Your bank never asks you");
+    await expect(page.locator("#consent-deny")).toHaveText("Cancel payment");
+    await expect(page.locator("#consent-approve")).toHaveText("Confirm payment");
     await page.locator("#consent-approve").click();
     await expect(page).toHaveURL(/\/verifier\/\?response_code=/, { timeout: 45_000 });
     expect((await verifierResult(id)).status).toBe("verified");
@@ -2389,6 +2394,38 @@ test.describe("Custom verifier request builder", () => {
     const log = await (await fetch(`${BASE}/api/log`)).json();
     expect(log.filter((e) => e.details?.credential_id === account.id && e.severity === "warning")).toEqual([]);
   });
+});
+
+// TS12 §4.1: the login risk type of the payment account references its UI
+// labels by ui_labels_uri. The wallet retrieves them when it stores the
+// credential.
+test("a login risk transaction shows the UI labels the wallet retrieved from ui_labels_uri", async ({ page }) => {
+  test.setTimeout(180_000);
+  await clearPending();
+  const { body: offer } = await postJSON("/issuer/api/offers?credential=demo-payment-account", {});
+  expect((await postJSON("/api/offers", { uri: offer.scheme_uri })).status).toBe(200);
+
+  await page.goto(`${BASE}/verifier/`);
+  await page.locator('#credential-toggle [data-credential="custom"]').click();
+  await page.locator("#transaction-enabled").check();
+  await page.locator("#transaction-template-select").selectOption("payment");
+  await page.locator("#transaction-query-payment-account").click();
+  await page.locator("#transaction-mode-json").click();
+  await page.locator("#transaction-data").fill(JSON.stringify([{
+    type: "urn:eudi:sca:login_risk_transaction:1", credential_ids: ["cred_0"], transaction_data_hashes_alg: ["sha-256"],
+    payload: { transaction_id: "L-1", action: "Login to your online account." },
+  }]));
+  await Promise.all([
+    page.waitForResponse((r) => r.url().endsWith("/verifier/api/requests") && r.request().method() === "POST"),
+    page.locator("#create-request").click(),
+  ]);
+  const schemeURI = (await page.locator("#scheme-uri").textContent()) || "";
+
+  await present(page, schemeURI);
+  await expect(page.locator("#consent-transaction-0-label")).toHaveText("Confirm your login Experimental");
+  await expect(page.locator("#consent-deny")).toHaveText("Cancel");
+  await expect(page.locator("#consent-approve")).toHaveText("Confirm");
+  await page.locator("#consent-deny").click();
 });
 
 test.describe("Demo verifier transaction data", () => {

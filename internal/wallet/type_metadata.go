@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"log"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -56,7 +57,7 @@ func (w *Wallet) typeMetadata(raw, action string) typeMetadataResult {
 	if !typemetadata.IsRetrievable(vct) {
 		return typeMetadataResult{}
 	}
-	metadata, err := w.resolveTypeMetadata(vct, jsonutil.Text(token.Payload["vct#integrity"]), action)
+	metadata, err := w.resolveTypeMetadata(vct, typemetadata.IntegrityClaimsOf(token.Payload), action)
 	if processing := (*typemetadata.ProcessingError)(nil); errors.As(err, &processing) {
 		return typeMetadataResult{problems: findings.List{findings.FromError(err)}}
 	}
@@ -64,10 +65,11 @@ func (w *Wallet) typeMetadata(raw, action string) typeMetadataResult {
 		log.Printf("[Wallet] No Type Metadata for %s: %v", vct, err)
 		return typeMetadataResult{}
 	}
+	w.warnFindings(action, "type_metadata_ui_labels", subjectCredential, typeMetadataSummary(vct), metadata.UILabelFindings(), nil)
 	return typeMetadataResult{metadata, metadata.Validate(token.Payload, token.Disclosures)}
 }
 
-func (w *Wallet) resolveTypeMetadata(vct, integrity, action string) (*typemetadata.Metadata, error) {
+func (w *Wallet) resolveTypeMetadata(vct string, integrity typemetadata.IntegrityClaims, action string) (*typemetadata.Metadata, error) {
 	resolver := typemetadata.Resolver{
 		Client: w.HTTPClient(),
 		OnRetrieval: func(r typemetadata.Retrieval) {
@@ -124,31 +126,33 @@ func (c StoredCredential) extendedTypes() []string {
 }
 
 // typeMetadataKey identifies the Type Metadata of a credential: its vct and
-// vct#integrity.
+// its #integrity claims.
 type typeMetadataKey struct{ vct, integrity string }
 
-func (c StoredCredential) typeMetadataKey() typeMetadataKey {
+func (c StoredCredential) typeMetadataKey() (typeMetadataKey, typemetadata.IntegrityClaims) {
 	token, err := sdjwt.ParseLenient(c.Raw)
 	if err != nil {
-		return typeMetadataKey{vct: c.VCT}
+		return typeMetadataKey{vct: c.VCT}, typemetadata.IntegrityClaims{}
 	}
-	return typeMetadataKey{c.VCT, jsonutil.Text(token.Payload["vct#integrity"])}
+	claims := typemetadata.IntegrityClaimsOf(token.Payload)
+	return typeMetadataKey{c.VCT, claims.Key()}, claims
 }
 
 // refreshTypeMetadata retrieves stale Type Metadata again (§5.3.4, RFC 9111)
-// and saves it. Metadata that cannot be retrieved stays until the next
+// and saves it. So does metadata with a UI label catalogue that the wallet
+// could not retrieve. Metadata that cannot be retrieved stays until the next
 // attempt.
 func (s *Server) refreshTypeMetadata(now time.Time) error {
 	fresh := map[typeMetadataKey]*typemetadata.Metadata{}
 	for _, cred := range s.wallet.GetCredentials() {
-		if cred.TypeMetadata == nil || !cred.TypeMetadata.Stale(now) {
+		if cred.TypeMetadata == nil || (!cred.TypeMetadata.Stale(now) && !cred.TypeMetadata.MissingUILabels()) {
 			continue
 		}
-		key := cred.typeMetadataKey()
+		key, integrity := cred.typeMetadataKey()
 		if _, done := fresh[key]; done {
 			continue
 		}
-		metadata, err := s.wallet.resolveTypeMetadata(key.vct, key.integrity, "wallet")
+		metadata, err := s.wallet.resolveTypeMetadata(key.vct, integrity, "wallet")
 		if err != nil {
 			log.Printf("[Wallet] Keeping stale Type Metadata for %s: %v", key.vct, err)
 			continue
@@ -161,12 +165,14 @@ func (s *Server) refreshTypeMetadata(now time.Time) error {
 	// §5.7: changed metadata is validated before the wallet uses it. The
 	// credential is already stored, so a failure is a warning.
 	for _, cred := range s.wallet.GetCredentials() {
-		metadata, ok := fresh[cred.typeMetadataKey()]
+		key, _ := cred.typeMetadataKey()
+		metadata, ok := fresh[key]
 		token, err := sdjwt.ParseLenient(cred.Raw)
 		if !ok || cred.TypeMetadata == nil || err != nil || sameTypeMetadata(cred.TypeMetadata, metadata) {
 			continue
 		}
-		if problems := metadata.Validate(token.Payload, token.Disclosures); len(problems) > 0 {
+		problems := slices.Concat(metadata.Validate(token.Payload, token.Disclosures), metadata.UILabelFindings())
+		if len(problems) > 0 {
 			s.wallet.warnFindings("wallet", "type_metadata", subjectCredential, typeMetadataSummary(cred.VCT), problems, map[string]any{"credential_id": cred.ID})
 		}
 	}
@@ -175,7 +181,8 @@ func (s *Server) refreshTypeMetadata(now time.Time) error {
 		defer s.wallet.mu.Unlock()
 		changed := false
 		for i, cred := range s.wallet.Credentials {
-			if metadata, ok := fresh[cred.typeMetadataKey()]; ok && cred.TypeMetadata != nil && !reflect.DeepEqual(cred.TypeMetadata, metadata) {
+			key, _ := cred.typeMetadataKey()
+			if metadata, ok := fresh[key]; ok && cred.TypeMetadata != nil && !reflect.DeepEqual(cred.TypeMetadata, metadata) {
 				s.wallet.Credentials[i].TypeMetadata = metadata
 				changed = true
 			}

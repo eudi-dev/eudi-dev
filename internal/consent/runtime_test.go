@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/eudi-dev/eudi-dev/v3/internal/oid4vc"
+	"github.com/eudi-dev/eudi-dev/v3/internal/typemetadata"
 )
 
 func TestRuntime_NotifyError(t *testing.T) {
@@ -399,6 +400,24 @@ func TestDocumentListsTransactionData(t *testing.T) {
 	got, _ := json.Marshal(marshal(req)["transaction_data"])
 	if want := `[{"type":"urn:eudi:sca:payment:1","credential_ids":["pid"],"data":{"payload":{"transaction_id":"t1"}}}]`; string(got) != want {
 		t.Errorf("transaction_data = %s, want %s", got, want)
+	}
+}
+
+// EUDI TS12 v1.0.1 §3.3.1: the consent dialog shows the UI labels of every
+// credential that transaction data can bind to, also of the alternatives.
+func TestDocumentListsTransactionLabels(t *testing.T) {
+	payment := map[string][]typemetadata.UILabel{
+		typemetadata.LabelAffirmativeAction: {{Lang: "de", Value: "Zahlung bestätigen"}, {Lang: "en", Value: "Confirm payment"}},
+		typemetadata.LabelTransactionTitle:  {{Lang: "de", Value: "Ihre Zahlung"}},
+	}
+	req := NewRequest(TypePresentation, "")
+	req.TransactionData = []TransactionData{{Type: "urn:eudi:sca:payment:1", CredentialIDs: []string{"card"}}}
+	req.MatchedCreds = []Match{{QueryID: "card", CredentialID: "a", TransactionLabels: map[string]map[string][]typemetadata.UILabel{"urn:eudi:sca:payment:1": payment}}}
+	req.CredentialOptions = &CredentialOptions{Queries: []QueryOptions{{ID: "card", Candidates: []Match{req.MatchedCreds[0], {QueryID: "card", CredentialID: "b"}}}}}
+
+	got, _ := json.Marshal(marshal(req)["transaction_labels"])
+	if want := `{"a":{"urn:eudi:sca:payment:1":{"affirmative_action_label":"Confirm payment","transaction_title":"Ihre Zahlung"}}}`; string(got) != want {
+		t.Errorf("transaction_labels = %s, want %s", got, want)
 	}
 }
 

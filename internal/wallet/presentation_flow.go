@@ -168,12 +168,18 @@ var deniedPresentation = consent.NextErrorOverride{Error: oid4vp.ErrorAccessDeni
 // means the dialog was not shown, because too many requests wait for consent.
 func (w *Wallet) askPresentationConsent(ctx context.Context, typ, owner, asking string, authReq *oid4vp.Request, outcome presentationOutcome, timeout time.Duration, shown func(*consent.Request)) (consentReq *consent.Request, matches []consent.Match, denial *consent.NextErrorOverride, answered bool, err error) {
 	w.flagRevokedCertificates(outcome.matches, outcome.options)
+	entries := w.transactionData(authReq)
+	var types []string
+	for _, entry := range entries {
+		types = append(types, entry.Type)
+	}
+	w.flagTransactionLabels(types, outcome.matches, outcome.options)
 	if offersIssuance(authReq) {
 		w.flagObtainableCredentials(authReq.DCQLQuery, outcome.options)
 	}
 	consentReq = newPresentationConsent(typ, owner, asking, authReq, outcome.matches, outcome.options)
 	consentReq.NextError = outcome.nextError
-	for _, entry := range w.transactionData(authReq) {
+	for _, entry := range entries {
 		shown := consent.TransactionData{Type: entry.Type, CredentialIDs: entry.CredentialIDs, Data: entry.Data}
 		if w.Conformance().Delegates() && w.canDelegate(entry, consentReq.MatchedCreds) {
 			shown.DelegatePayload = entry.DelegatePayload()

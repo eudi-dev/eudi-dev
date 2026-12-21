@@ -1,0 +1,42 @@
+{
+  "affirmative_action_label": [
+    {
+      "lang": "en",
+      "value": "Confirm"
+    },
+    {
+      "lang": "de",
+      "value": "Bestätigen"
+    }
+  ],
+  "denial_action_label": [
+    {
+      "lang": "en",
+      "value": "Cancel"
+    },
+    {
+      "lang": "de",
+      "value": "Abbrechen"
+    }
+  ],
+  "transaction_title": [
+    {
+      "lang": "en",
+      "value": "Confirm your login"
+    },
+    {
+      "lang": "de",
+      "value": "Bestätigen Sie Ihre Anmeldung"
+    }
+  ],
+  "security_hint": [
+    {
+      "lang": "en",
+      "value": "Your bank never asks you to confirm a transaction you did not start."
+    },
+    {
+      "lang": "de",
+      "value": "Ihre Bank fordert Sie nie auf, eine Transaktion zu bestätigen, die Sie nicht selbst gestartet haben."
+    }
+  ]
+}

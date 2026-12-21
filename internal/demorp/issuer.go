@@ -162,6 +162,7 @@ func (d *DemoRP) IssuerHandler() http.Handler {
 	mux.HandleFunc("GET /logo.svg", d.handleLogo)
 	mux.HandleFunc("GET /templates/{id}/{field}", d.handleTemplateImage)
 	mux.HandleFunc("GET "+paymentAccountTypePath, d.handlePaymentAccountType)
+	mux.HandleFunc("GET "+loginRiskLabelsPath, d.handleLoginRiskLabels)
 
 	// The issuer is its own authorization server. The user signs in at
 	// /authorize while the wallet redeems the offer.

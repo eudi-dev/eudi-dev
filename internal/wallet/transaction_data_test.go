@@ -17,11 +17,13 @@ package wallet
 import (
 	"crypto/sha256"
 	"encoding/json"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/eudi-dev/eudi-dev/v3/internal/consent"
+	"github.com/eudi-dev/eudi-dev/v3/internal/credtype"
 	"github.com/eudi-dev/eudi-dev/v3/internal/experimental"
 	"github.com/eudi-dev/eudi-dev/v3/internal/format"
 	"github.com/eudi-dev/eudi-dev/v3/internal/oid4vc"
@@ -295,9 +297,15 @@ func TestStrictModeWarnsWhenAPaymentIsBoundToANonSCACredential(t *testing.T) {
 }
 
 func TestSCAFindings(t *testing.T) {
+	confirm := map[string][]typemetadata.UILabel{typemetadata.LabelAffirmativeAction: {{Lang: "en", Value: "Confirm"}}}
 	sca := &typemetadata.Metadata{Category: typemetadata.SCACategory, TransactionDataTypes: map[string]typemetadata.TransactionDataType{
-		"urn:eudi:sca:payment:1": {Schema: json.RawMessage(`"urn:eudi:sca:payment:1"`)},
+		"urn:eudi:sca:payment:1": {Schema: json.RawMessage(`"urn:eudi:sca:payment:1"`), UILabels: confirm},
 	}}
+	unlabelled := &typemetadata.Metadata{Category: typemetadata.SCACategory, TransactionDataTypes: map[string]typemetadata.TransactionDataType{
+		"urn:eudi:sca:payment:1": {Schema: json.RawMessage(`"urn:eudi:sca:payment:1"`), UILabelsURI: "https://issuer.example/labels"},
+	}}
+	retrieved := &typemetadata.Metadata{Category: typemetadata.SCACategory, TransactionDataTypes: unlabelled.TransactionDataTypes,
+		RetrievedUILabels: map[string]map[string][]typemetadata.UILabel{"urn:eudi:sca:payment:1": confirm}}
 	payment := oid4vp.NewTransactionData("", map[string]any{"type": "urn:eudi:sca:payment:1"})
 	login := oid4vp.NewTransactionData("", map[string]any{"type": "urn:eudi:sca:login_risk_transaction:1"})
 	custom := oid4vp.NewTransactionData("", map[string]any{"type": "urn:example:sign"})
@@ -307,6 +315,8 @@ func TestSCAFindings(t *testing.T) {
 		want     string
 	}{
 		"listed type":                           {sca, payment, ""},
+		"listed type with retrieved UI labels":  {retrieved, payment, ""},
+		"listed type without UI labels":         {unlabelled, payment, "§3.3.1"},
 		"type the SCA Attestation omits":        {sca, login, "does not list urn:eudi:sca:login_risk_transaction:1"},
 		"custom type the SCA Attestation omits": {sca, custom, "does not list urn:example:sign"},
 		"TS12 type without Type Metadata":       {nil, payment, "does not have the category"},
@@ -325,5 +335,37 @@ func TestSCAFindings(t *testing.T) {
 				t.Fatalf("findings = %v, want one TS12 finding with %q", list.Texts(), tc.want)
 			}
 		})
+	}
+}
+
+// EUDI TS12 v1.0.1 §3.3.1: the consent dialog shows the UI labels of the SCA
+// Attestation that transaction data binds to. Only an SD-JWT VC with holder
+// binding has a Key Binding JWT, so the dialog can bind like the wallet.
+func TestFlagTransactionLabels(t *testing.T) {
+	w := generateTestWalletWithPID(t)
+	labels := map[string][]typemetadata.UILabel{typemetadata.LabelAffirmativeAction: {{Lang: "en", Value: "Confirm payment"}}}
+	var sdJWT, mdoc string
+	for i, cred := range w.Credentials {
+		switch cred.Format {
+		case credtype.FormatSDJWT:
+			sdJWT = cred.ID
+			w.Credentials[i].TypeMetadata = &typemetadata.Metadata{Category: typemetadata.SCACategory, TransactionDataTypes: map[string]typemetadata.TransactionDataType{
+				"urn:eudi:sca:payment:1":  {UILabels: labels},
+				"urn:eudi:sca:emandate:1": {},
+			}}
+		case credtype.FormatMDOC:
+			mdoc = cred.ID
+		}
+	}
+	matches := []consent.Match{{CredentialID: sdJWT}}
+	options := &consent.CredentialOptions{Queries: []consent.QueryOptions{{Candidates: []consent.Match{{CredentialID: mdoc}}}}}
+
+	w.flagTransactionLabels([]string{"urn:eudi:sca:payment:1", "urn:eudi:sca:emandate:1"}, matches, options)
+
+	if !matches[0].KeyBinding || !reflect.DeepEqual(matches[0].TransactionLabels, map[string]map[string][]typemetadata.UILabel{"urn:eudi:sca:payment:1": labels}) {
+		t.Errorf("SD-JWT VC match = %+v, want key binding and the payment labels", matches[0])
+	}
+	if candidate := options.Queries[0].Candidates[0]; candidate.KeyBinding || candidate.TransactionLabels != nil {
+		t.Errorf("mdoc candidate = %+v, want no key binding and no labels", candidate)
 	}
 }

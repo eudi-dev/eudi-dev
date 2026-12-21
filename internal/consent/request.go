@@ -26,6 +26,7 @@ import (
 	"github.com/eudi-dev/eudi-dev/v3/internal/delegatepayload"
 	"github.com/eudi-dev/eudi-dev/v3/internal/findings"
 	"github.com/eudi-dev/eudi-dev/v3/internal/oid4vc"
+	"github.com/eudi-dev/eudi-dev/v3/internal/typemetadata"
 )
 
 // TypeIssuancePresentation belongs to the issuance flow that requested it
@@ -169,6 +170,13 @@ type Match struct {
 	// ClaimSets lists the matching claim_sets options when there is more than
 	// one. The first is the automatic selection.
 	ClaimSets []ClaimSet `json:"claim_sets,omitempty"`
+	// KeyBinding tells the consent dialog which credential transaction data
+	// binds to (ADR-0031).
+	KeyBinding bool `json:"key_binding,omitempty"`
+	// TransactionLabels are the UI labels of the credential's SCA Attestation
+	// for the transaction data types of the request, in every language (EUDI
+	// TS12 v1.0.1 §3.3.3). marshal picks one language.
+	TransactionLabels map[string]map[string][]typemetadata.UILabel `json:"-"`
 }
 
 // ClaimSet is a matching claim_sets option of a credential. Index
@@ -293,6 +301,9 @@ func marshal(r *Request) map[string]any {
 	}
 	if len(r.TransactionData) > 0 {
 		m["transaction_data"] = r.TransactionData
+		if labels := transactionLabels(r); len(labels) > 0 {
+			m["transaction_labels"] = labels
+		}
 	}
 	if len(r.Findings) > 0 {
 		m["findings"] = r.Findings.Texts()
@@ -399,4 +410,36 @@ func OwnedBy(owners []string, want string) bool {
 		}
 	}
 	return false
+}
+
+// transactionLabels maps a credential ID to the UI labels of its SCA
+// Attestation, by transaction data type and UI element.
+func transactionLabels(r *Request) map[string]map[string]map[string]string {
+	result := map[string]map[string]map[string]string{}
+	add := func(matches []Match) {
+		for _, match := range matches {
+			if len(match.TransactionLabels) == 0 {
+				continue
+			}
+			types := map[string]map[string]string{}
+			for typ, elements := range match.TransactionLabels {
+				texts := map[string]string{}
+				for element, labels := range elements {
+					if text := typemetadata.LabelText(labels); text != "" {
+						texts[element] = text
+					}
+				}
+				types[typ] = texts
+			}
+			result[match.CredentialID] = types
+		}
+	}
+	add(r.MatchedCreds)
+	if r.CredentialOptions != nil {
+		for _, query := range r.CredentialOptions.Queries {
+			add(query.Candidates)
+			add(query.NonMatching)
+		}
+	}
+	return result
 }

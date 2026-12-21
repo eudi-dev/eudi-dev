@@ -1406,7 +1406,7 @@ func (d *DemoRP) verifySDJWTEntry(req *requestState, presentation string, q cred
 	if !slices.ContainsFunc(expected, answers) && typemetadata.IsRetrievable(gotVCT) {
 		// A type with an HTTPS vct can extend a requested type in its Type
 		// Metadata (draft-ietf-oauth-sd-jwt-vc-19 §5.4).
-		integrity, _ := token.ResolvedClaims["vct#integrity"].(string)
+		integrity := typemetadata.IntegrityClaimsOf(token.ResolvedClaims)
 		metadata, err := typemetadata.Resolver{Client: d.wallet.HTTPClient()}.Resolve(gotVCT, integrity)
 		var processing *typemetadata.ProcessingError
 		switch {

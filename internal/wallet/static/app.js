@@ -4283,6 +4283,38 @@
       return html + transactionDataHtml();
     }
 
+    // presentedFirst is the first credential that answers the query in the
+    // current selection.
+    function presentedFirst(qid) {
+      if (options) return activeQueryIds().includes(qid) ? activeCandidates(qid)[0] : undefined;
+      return (req.matched_credentials || []).find(m => m.query_id === qid);
+    }
+
+    // transactionLabels are the UI labels for entry from the SCA Attestation
+    // it binds to (EUDI TS12 v1.0.1 §3.3.1). The wallet binds an entry to the
+    // first query in credential_ids whose credential has a Key Binding JWT,
+    // else to the first answered query (ADR-0031).
+    function transactionLabels(entry) {
+      if (entry.delegate_payload) return {};
+      let bound;
+      for (const qid of entry.credential_ids || []) {
+        const match = presentedFirst(qid);
+        if (!match) continue;
+        if (match.key_binding) { bound = match; break; }
+        if (!bound) bound = match;
+      }
+      const labels = bound && (req.transaction_labels || {})[bound.credential_id];
+      return (labels && labels[entry.type]) || {};
+    }
+
+    // A button takes the label of the transactions only when they all have
+    // the same one.
+    function transactionButtonLabel(element) {
+      const entries = (req.transaction_data || []).filter(entry => !entry.delegate_payload);
+      const texts = entries.map(entry => transactionLabels(entry)[element]);
+      return texts.length > 0 && texts.every(text => text && text === texts[0]) ? texts[0] : '';
+    }
+
     // The presentation authorizes each transaction (OpenID4VP 1.0 §8.4). The
     // block shows the members defined by the transaction data type.
     function transactionDataHtml() {
@@ -4290,14 +4322,16 @@
         const members = Object.assign({}, entry.data);
         for (const key of ['type', 'credential_ids', 'transaction_data_hashes_alg']) delete members[key];
         const id = 'consent-transaction-' + idx;
+        const labels = transactionLabels(entry);
         const summary = entry.delegate_payload ? delegateSummaryHTML(entry) : escHtml(ts12Summary(entry.type, entry.data && entry.data.payload));
         const tagTitle = entry.delegate_payload
           ? 'Delegate SD-JWT is experimental. It follows draft-ietf-oauth-delegate-sd-jwt-00. Its behavior can change in any release.'
           : 'Transaction data is experimental. It follows OpenID4VP 1.0 §5.1 and EUDI TS12 v1.0.1. Its behavior can change in any release.';
         return '<div class="consent-purpose consent-transaction" id="' + id + '">' +
-          '<span class="consent-purpose-label" id="' + id + '-label">Transaction to authorize ' +
+          '<span class="consent-purpose-label" id="' + id + '-label">' + escHtml(labels.transaction_title || 'Transaction to authorize') + ' ' +
             '<span class="experimental-tag" id="' + id + '-tag" title="' + tagTitle + '">Experimental</span></span>' +
           (summary ? '<div class="consent-transaction-summary" id="' + id + '-summary">' + summary + '</div>' : '') +
+          (labels.security_hint ? '<div class="consent-transaction-hint" id="' + id + '-hint">' + escHtml(labels.security_hint) + '</div>' : '') +
           (entry.delegate_payload ? '' : '<div class="consent-transaction-type mono" id="' + id + '-type">' + escHtml(entry.type || '(no type)') + '</div>') +
           (Object.keys(members).length ?
             '<details class="consent-transaction-details" id="' + id + '-details"' + (summary ? '' : ' open') + '>' +
@@ -4769,8 +4803,8 @@
       (offersError ? errorToggleHtml() : '') +
       (isIssuance ? notificationToggleHtml() : '') +
       '<span class="consent-decision">' +
-      '<button class="btn btn-danger" id="consent-deny">' + (sendsError() ? 'Send error' : 'Deny') + '</button>' +
-      '<button class="btn btn-primary" id="consent-approve">' + (notificationDiscards() ? 'Approve and discard' : 'Approve') + '</button>' +
+      '<button class="btn btn-danger" id="consent-deny">' + escHtml(sendsError() ? 'Send error' : transactionButtonLabel('denial_action_label') || 'Deny') + '</button>' +
+      '<button class="btn btn-primary" id="consent-approve">' + escHtml(notificationDiscards() ? 'Approve and discard' : transactionButtonLabel('affirmative_action_label') || 'Approve') + '</button>' +
       '</span>' +
     '</div>';
 

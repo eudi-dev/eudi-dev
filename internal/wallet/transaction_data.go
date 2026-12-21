@@ -234,9 +234,55 @@ func scaFindings(cred StoredCredential, entries []oid4vp.TransactionData) findin
 		}
 		if _, ok := metadata.TransactionDataTypes[entry.Type]; !ok {
 			list = append(list, findings.TS12.Protocol("§3.2").Newf("%s is bound to %s, whose Type Metadata does not list %s in transaction_data_types", entry.Label(), credentialLabel(cred), entry.Type))
+			continue
+		}
+		if len(metadata.UILabels(entry.Type)[typemetadata.LabelAffirmativeAction]) == 0 {
+			list = append(list, findings.TS12.Protocol("§3.3.1").Newf("the wallet has no UI labels for %s from the Type Metadata of %s, so the consent dialog used its own", entry.Type, credentialLabel(cred)))
 		}
 	}
 	return list
+}
+
+// flagTransactionLabels marks the credentials with a Key Binding JWT, which
+// transaction data binds to, and gives each credential the UI labels of its
+// SCA Attestation for types (EUDI TS12 v1.0.1 §3.3.1).
+func (w *Wallet) flagTransactionLabels(types []string, matches []consent.Match, options *consent.CredentialOptions) {
+	if len(types) == 0 {
+		return
+	}
+	flag := func(list []consent.Match) {
+		for i := range list {
+			cred, ok := w.GetCredential(list[i].CredentialID)
+			if !ok {
+				continue
+			}
+			list[i].KeyBinding = hasKeyBindingJWT(cred)
+			list[i].TransactionLabels = uiLabels(cred.TypeMetadata, types)
+		}
+	}
+	flag(matches)
+	if options != nil {
+		for _, query := range options.Queries {
+			flag(query.Candidates)
+			flag(query.NonMatching)
+		}
+	}
+}
+
+func uiLabels(metadata *typemetadata.Metadata, types []string) map[string]map[string][]typemetadata.UILabel {
+	if !metadata.IsSCA() {
+		return nil
+	}
+	result := map[string]map[string][]typemetadata.UILabel{}
+	for _, typ := range types {
+		if labels := metadata.UILabels(typ); len(labels) > 0 {
+			result[typ] = labels
+		}
+	}
+	if len(result) == 0 {
+		return nil
+	}
+	return result
 }
 
 // TransactionDataType is a transaction data type the wallet accepts. A TS12

@@ -445,6 +445,11 @@ func (w *Wallet) refreshWaitingPresentations() {
 			continue
 		}
 		w.flagRevokedCertificates(matches, options)
+		var types []string
+		for _, entry := range req.TransactionData {
+			types = append(types, entry.Type)
+		}
+		w.flagTransactionLabels(types, matches, options)
 		if !req.NoIssuance {
 			w.flagObtainableCredentials(req.DCQLQuery, options)
 		}

@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -29,7 +30,6 @@ import (
 	"github.com/eudi-dev/eudi-dev/v3/internal/credtype"
 	"github.com/eudi-dev/eudi-dev/v3/internal/jws"
 	"github.com/eudi-dev/eudi-dev/v3/internal/provider"
-	"github.com/eudi-dev/eudi-dev/v3/internal/typemetadata"
 	"github.com/eudi-dev/eudi-dev/v3/internal/wallet"
 )
 
@@ -277,12 +277,14 @@ func (d *DemoRP) signTemplate(cfg templateConfiguration, holderKey *ecdsa.Public
 		resolved.Claims["wallet_attestation"] = granted.clientAuth.ticketClaim()
 	}
 	if cfg.id == paymentAccountConfigurationID {
-		document, err := d.paymentAccountTypeMetadata()
+		integrity, err := d.paymentAccountIntegrity()
 		if err != nil {
 			return "", err
 		}
-		resolved.Claims["vct#integrity"] = typemetadata.Integrity(document)
-		resolved.AlwaysDisclosed = append(resolved.AlwaysDisclosed, "vct#integrity")
+		for _, name := range slices.Sorted(maps.Keys(integrity)) {
+			resolved.Claims[name] = integrity[name]
+			resolved.AlwaysDisclosed = append(resolved.AlwaysDisclosed, name)
+		}
 	}
 	spec := provider.IssuedAttestationSpec{Format: cfg.format, VCT: cfg.vct, DocType: cfg.docType}
 	spec.Category = d.wallet.CredentialCategory(&tpl, spec)

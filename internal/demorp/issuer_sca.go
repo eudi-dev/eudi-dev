@@ -32,6 +32,10 @@ import (
 const (
 	paymentAccountConfigurationID = "demo-payment-account"
 	paymentAccountTypePath        = "/types/payment-account"
+	// The login risk type references its UI labels by ui_labels_uri, and the
+	// other types embed theirs, so the demo shows both forms of TS12 §4.1.
+	loginRiskType       = "urn:eudi:sca:login_risk_transaction:1"
+	loginRiskLabelsPath = paymentAccountTypePath + "/login-risk-labels"
 )
 
 // paymentAccountVCT is on the issuer's HTTPS origin. A local issuer with a
@@ -58,7 +62,39 @@ func (d *DemoRP) paymentAccountTypeMetadata() ([]byte, error) {
 		return nil, fmt.Errorf("the payment account Type Metadata: %w", err)
 	}
 	doc.VCT = d.paymentAccountVCT()
+	loginRisk := doc.TransactionDataTypes[loginRiskType]
+	loginRisk.UILabelsURI = doc.VCT + strings.TrimPrefix(loginRiskLabelsPath, paymentAccountTypePath)
+	doc.TransactionDataTypes[loginRiskType] = loginRisk
 	return json.Marshal(doc)
+}
+
+// paymentAccountIntegrity are the #integrity claims of the payment account
+// for its Type Metadata and the UI labels it references (TS12 §4.1.2).
+func (d *DemoRP) paymentAccountIntegrity() (map[string]string, error) {
+	document, err := d.paymentAccountTypeMetadata()
+	if err != nil {
+		return nil, err
+	}
+	labels, err := staticFiles.ReadFile("static/payment-account-login-risk-labels.json")
+	if err != nil {
+		return nil, err
+	}
+	return map[string]string{
+		"vct#integrity": typemetadata.Integrity(document),
+		"transaction_data_types['" + loginRiskType + "'].ui_labels_uri#integrity": typemetadata.Integrity(labels),
+	}, nil
+}
+
+// handleLoginRiskLabels serves the UI labels of the login risk type.
+func (d *DemoRP) handleLoginRiskLabels(w http.ResponseWriter, _ *http.Request) {
+	body, err := staticFiles.ReadFile("static/payment-account-login-risk-labels.json")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	_, _ = w.Write(body)
 }
 
 // handlePaymentAccountType serves the Type Metadata.

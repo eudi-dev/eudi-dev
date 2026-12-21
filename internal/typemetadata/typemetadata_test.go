@@ -77,7 +77,7 @@ func TestResolveAppliesTheExtendedType(t *testing.T) {
 		{"path":["address","city"],"display":[{"label":"Town","locale":"en"}]},
 		{"path":["nationalities"],"display":[{"label":"Nationalities","locale":"en"}]}]}`
 
-	metadata, err := ts.resolver().Resolve(ts.URL+"/custom", "")
+	metadata, err := ts.resolver().Resolve(ts.URL+"/custom", IntegrityClaims{})
 	if err != nil {
 		t.Fatalf("Resolve: %v", err)
 	}
@@ -106,7 +106,7 @@ func TestResolveRefusesAnExtensionThatLoosensTheExtendedType(t *testing.T) {
 				"/base":  `{"vct":"{base}/base","claims":[{"path":["name"],"sd":"always","mandatory":true}]}`,
 				"/child": `{"vct":"{base}/child","extends":"{base}/base","claims":[` + child + `]}`,
 			})
-			_, err := ts.resolver().Resolve(ts.URL+"/child", "")
+			_, err := ts.resolver().Resolve(ts.URL+"/child", IntegrityClaims{})
 			if processing := (*ProcessingError)(nil); !errors.As(err, &processing) || !strings.Contains(err.Error(), "§5.6.5.1") {
 				t.Errorf("err = %v, want a §5.6.5.1 processing error", err)
 			}
@@ -121,7 +121,7 @@ func TestResolveRejectsACircularChain(t *testing.T) {
 		"/a": `{"vct":"{base}/a","extends":"{base}/b"}`,
 		"/b": `{"vct":"{base}/b","extends":"{base}/a"}`,
 	})
-	_, err := ts.resolver().Resolve(ts.URL+"/a", "")
+	_, err := ts.resolver().Resolve(ts.URL+"/a", IntegrityClaims{})
 	if processing := (*ProcessingError)(nil); !errors.As(err, &processing) || !strings.Contains(err.Error(), "§7.4") {
 		t.Errorf("err = %v, want a §7.4 processing error", err)
 	}
@@ -146,7 +146,7 @@ func TestResolveReportsUnavailableMetadata(t *testing.T) {
 			if tt.contentType != "" {
 				ts.contentType = tt.contentType
 			}
-			_, err := ts.resolver().Resolve(ts.URL+tt.path, tt.integrity)
+			_, err := ts.resolver().Resolve(ts.URL+tt.path, IntegrityClaims{VCT: tt.integrity})
 			if retrieval := (*RetrievalError)(nil); !errors.As(err, &retrieval) || !strings.Contains(err.Error(), tt.want) {
 				t.Errorf("err = %v, want a retrieval error with %q", err, tt.want)
 			}
@@ -171,10 +171,10 @@ func TestResolveFollowsUpTo5Redirects(t *testing.T) {
 		}
 		http.Redirect(w, r, next, http.StatusFound)
 	})
-	if _, err := ts.resolver().Resolve(ts.URL+"/hop/5", ""); err != nil {
+	if _, err := ts.resolver().Resolve(ts.URL+"/hop/5", IntegrityClaims{}); err != nil {
 		t.Errorf("5 redirects: %v", err)
 	}
-	if _, err := ts.resolver().Resolve(ts.URL+"/hop/6", ""); err == nil || !strings.Contains(err.Error(), "more than 5 redirects") {
+	if _, err := ts.resolver().Resolve(ts.URL+"/hop/6", IntegrityClaims{}); err == nil || !strings.Contains(err.Error(), "more than 5 redirects") {
 		t.Errorf("6 redirects: err = %v, want the redirect limit", err)
 	}
 }
@@ -186,7 +186,7 @@ func TestResolveRejectsMalformedClaimMetadata(t *testing.T) {
 		"/type": `{"vct":"{base}/type","claims":[{"path":["name"],"mandatory":"yes"}]}`,
 	})
 	for _, path := range []string{"/path", "/sd", "/type"} {
-		_, err := ts.resolver().Resolve(ts.URL+path, "")
+		_, err := ts.resolver().Resolve(ts.URL+path, IntegrityClaims{})
 		if processing := (*ProcessingError)(nil); !errors.As(err, &processing) {
 			t.Errorf("%s: err = %v, want a processing error (§5.6)", path, err)
 		}
@@ -202,11 +202,11 @@ func TestResolveSetsTheFreshnessLifetime(t *testing.T) {
 	resolver := ts.resolver()
 	resolver.Now = func() time.Time { return now }
 
-	metadata, err := resolver.Resolve(ts.URL+"/type", "")
+	metadata, err := resolver.Resolve(ts.URL+"/type", IntegrityClaims{})
 	if err != nil || !metadata.Expires.Equal(now.Add(time.Hour)) {
 		t.Errorf("expires = %v err %v, want an hour from now", metadata, err)
 	}
-	metadata, err = resolver.Resolve(ts.URL+"/type", sri(ts.body(ts.docs["/type"])))
+	metadata, err = resolver.Resolve(ts.URL+"/type", IntegrityClaims{VCT: sri(ts.body(ts.docs["/type"]))})
 	if err != nil || !metadata.Expires.IsZero() || metadata.Stale(now.Add(24*365*time.Hour)) {
 		t.Errorf("expires = %v err %v, want no expiry", metadata, err)
 	}
@@ -247,7 +247,7 @@ func TestResolveKeepsTheTS12MembersOfTheNearestType(t *testing.T) {
 		"/custom": `{"vct":"{base}/custom","extends":"{base}/base"}`,
 	})
 
-	metadata, err := ts.resolver().Resolve(ts.URL+"/custom", "")
+	metadata, err := ts.resolver().Resolve(ts.URL+"/custom", IntegrityClaims{})
 	if err != nil {
 		t.Fatalf("Resolve: %v", err)
 	}
