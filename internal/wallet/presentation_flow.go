@@ -70,16 +70,37 @@ type presentationRefusal struct {
 // of its findings. Every view uses the same title.
 const requestRefused = "The wallet refused the request"
 
+var errFederationDiagnosticOnly = errors.New("OpenID Federation presentation is unavailable in this diagnostic feature")
+
+// A consent started with the feature off can outlive a settings change.
+func (w *Wallet) federationDeliveryBlocked(req *oid4vp.Request) bool {
+	return oid4vp.IsFederationClientID(req.ClientID) && w.Conformance().OpenIDFederation
+}
+
 // evaluatePresentationRequest validates a parsed request, records what it
 // found and decides between refusing it and presenting credentials.
 func (w *Wallet) evaluatePresentationRequest(authReq *oid4vp.Request, entry presentationEntry) presentationOutcome {
 	w.PrepareARFChecks(authReq)
-	list, err := oid4vp.ValidateAuthorizationRequest(w.Conformance().checks(), authReq)
+	checks := w.Conformance().checks()
+	checks.FederationVerifier = w.FederationVerifier
+	list, err := oid4vp.ValidateAuthorizationRequest(checks, authReq)
 	// All findings about the request share one entry, so the activity log
 	// shows one row for the protocol findings and one for the registration
 	// findings. A refused request has its findings in the refusal entry.
 	requestFindings := slices.Concat(list, authReq.Warnings, oid4vp.UndefinedRequestParameterFindings(authReq))
 	w.warnFindings(entry.action, "authorization_request_finding", subjectRequest, specCitedSummary(entry.subject, requestFindings), requestFindings, nil)
+	if checks.OpenIDFederation && oid4vp.IsFederationClientID(authReq.ClientID) {
+		if authReq.FederationSignatureVerified {
+			w.addProtocolLog(entry.action, "federation_signature_verified", "Request Object signature verified using a direct OpenID Federation trust chain", true, nil)
+		}
+		if err == nil {
+			err = errFederationDiagnosticOnly
+		} else {
+			err = fmt.Errorf("%w: %w", errFederationDiagnosticOnly, err)
+		}
+		w.reportRefusal(entry.action, "authorization_request_refused", entry.owner, requestRefused, subjectRequest, specCitedSummary(entry.subject, findings.Of(err)), err)
+		return presentationOutcome{invalid: err, invalidCode: oid4vp.ErrorInvalidRequest}
+	}
 	var authenticated *oid4vp.AuthenticatedRefusal
 	// The verifier gets the error only if the wallet can encrypt it for an
 	// encrypted response mode. Otherwise only the caller gets the refusal.
@@ -213,6 +234,9 @@ func (w *Wallet) askPresentationConsent(ctx context.Context, typ, owner, asking 
 
 // preparePresentation creates the vp_token and the requested id_token.
 func (w *Wallet) preparePresentation(authReq *oid4vp.Request, matches []consent.Match) (*preparedPresentation, error) {
+	if w.federationDeliveryBlocked(authReq) {
+		return nil, errFederationDiagnosticOnly
+	}
 	prepared := &preparedPresentation{
 		ResponseURI: authReq.ResponseDestination(),
 	}

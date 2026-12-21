@@ -40,12 +40,17 @@ type Checks struct {
 	// DelegateSDJWT checks a delegate entry against
 	// draft-ietf-oauth-delegate-sd-jwt-00 §7.1. Without it a delegate entry is
 	// an entry of an ordinary type.
-	DelegateSDJWT bool
+	DelegateSDJWT      bool
+	OpenIDFederation   bool
+	FederationVerifier *FederationVerifier
 }
 
 // ValidateAuthorizationRequest adds profile checks when the checks require
 // HAIP or ARF.
 func ValidateAuthorizationRequest(checks Checks, params *Request) (findings.List, error) {
+	if params != nil {
+		params.FederationSignatureVerified = false
+	}
 	if err := validateAuthorizationRequestSyntax(params); err != nil {
 		return nil, fmt.Errorf("authorization request validation failed: %w", err)
 	}
@@ -75,14 +80,26 @@ func validatePresentationRequestCore(checks Checks, params *Request, payload map
 	// then forbids sending the error to the client.
 	var clientFindings findings.List
 	clientID, reqObj := params.ClientID, params.RequestObject
-	if finding := verifyClientID(clientID, reqObj, params.ResponseDestination(), params.RequestOrigin); finding.Text != "" {
-		clientFindings = append(clientFindings, finding)
-	}
-	if finding := validateRequestObject(clientID, reqObj); finding.Text != "" {
-		clientFindings = append(clientFindings, finding)
-	}
-	if finding := verifyRequestObjectSignature(clientID, reqObj); finding.Text != "" {
-		clientFindings = append(clientFindings, finding)
+	federationDiagnostic := checks.OpenIDFederation && IsFederationClientID(clientID)
+	if federationDiagnostic {
+		if finding := validateRequestObject(clientID, reqObj); finding.Text != "" {
+			clientFindings = append(clientFindings, finding)
+		}
+		if err := checks.FederationVerifier.verifyDiagnosticRequest(params); err != nil {
+			clientFindings = append(clientFindings, findings.OID4VP.Protocol("§5.9.3").Newf("OpenID Federation Request Object signature was not verified: %v", err))
+		} else {
+			params.FederationSignatureVerified = true
+		}
+	} else {
+		if finding := verifyClientID(clientID, reqObj, params.ResponseDestination(), params.RequestOrigin); finding.Text != "" {
+			clientFindings = append(clientFindings, finding)
+		}
+		if finding := validateRequestObject(clientID, reqObj); finding.Text != "" {
+			clientFindings = append(clientFindings, finding)
+		}
+		if finding := verifyRequestObjectSignature(clientID, reqObj); finding.Text != "" {
+			clientFindings = append(clientFindings, finding)
+		}
 	}
 	list := append(findings.List{}, clientFindings...)
 	list = append(list, requestObjectClaimFindings(params)...)
@@ -111,7 +128,7 @@ func validatePresentationRequestCore(checks Checks, params *Request, payload map
 		code = ErrorAccessDenied
 	}
 	list = append(list, arfFindings...)
-	if checks.Strict && len(list) > 0 && len(clientFindings) == 0 && relyingPartyAuthenticated(params) {
+	if checks.Strict && len(list) > 0 && len(clientFindings) == 0 && !federationDiagnostic && relyingPartyAuthenticated(params) {
 		return nil, &AuthenticatedRefusal{Code: code, Findings: list}
 	}
 	if checks.Strict && len(list) > 0 {

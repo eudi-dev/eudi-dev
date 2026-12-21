@@ -208,15 +208,18 @@ func TestExperimentalFlagsSetTheFeaturesAndWarnOnStderr(t *testing.T) {
 		args            []string
 		transactionData bool
 		delegateSDJWT   bool
+		federation      bool
 	}{
-		{nil, false, false},
-		{[]string{"--transaction-data"}, true, false},
-		{[]string{"--transaction-data", "--delegate-sd-jwt"}, true, true},
-		{[]string{"--delegate-sd-jwt"}, false, true},
-		{[]string{"--experimental"}, true, true},
-		{[]string{"--experimental", "--delegate-sd-jwt=false"}, true, false},
-		{[]string{"--experimental", "--transaction-data=false"}, false, true},
-		{[]string{"--experimental=false", "--transaction-data"}, true, false},
+		{nil, false, false, false},
+		{[]string{"--transaction-data"}, true, false, false},
+		{[]string{"--transaction-data", "--delegate-sd-jwt"}, true, true, false},
+		{[]string{"--delegate-sd-jwt"}, false, true, false},
+		{[]string{"--experimental"}, true, true, true},
+		{[]string{"--experimental", "--delegate-sd-jwt=false"}, true, false, true},
+		{[]string{"--experimental", "--transaction-data=false"}, false, true, true},
+		{[]string{"--experimental=false", "--transaction-data"}, true, false, false},
+		{[]string{"--openid-federation"}, false, false, true},
+		{[]string{"--experimental", "--openid-federation=false"}, true, true, false},
 	} {
 		cmd, opts := walletServeCmdWithOptions()
 		var stderr bytes.Buffer
@@ -235,10 +238,13 @@ func TestExperimentalFlagsSetTheFeaturesAndWarnOnStderr(t *testing.T) {
 				want += delegateSDJWTWarning
 			}
 		}
+		if tc.federation {
+			want += "warning: OpenID Federation is experimental (--openid-federation). Its behavior can change in any release.\n"
+		}
 		if stderr.String() != want {
 			t.Errorf("%v: stderr %q, want %q", tc.args, stderr.String(), want)
 		}
-		if s := conformance.settings; s.TransactionData != tc.transactionData || s.DelegateSDJWT != tc.delegateSDJWT {
+		if s := conformance.settings; s.TransactionData != tc.transactionData || s.DelegateSDJWT != tc.delegateSDJWT || s.OpenIDFederation != tc.federation {
 			t.Errorf("%v: settings %+v", tc.args, s.Settings)
 		}
 	}

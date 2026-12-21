@@ -5254,7 +5254,7 @@
       protectedParties = new Set(config.protected_relying_parties || []);
       renderAutoAccept(!!config.auto_accept);
       renderConformance(config);
-      ['conf-mode-select', 'conf-tls-select', 'conf-haip-input', 'conf-arf-input', 'conf-encrypted-input', 'conf-experimental-input', 'conf-transaction-data-input', 'conf-delegate-sd-jwt-input', 'conf-vci-version-select', 'conf-key-attestation-select', 'conf-proof-key-select', 'conf-vci-client-id'].forEach((id) => {
+      ['conf-mode-select', 'conf-tls-select', 'conf-haip-input', 'conf-arf-input', 'conf-encrypted-input', 'conf-experimental-input', 'conf-transaction-data-input', 'conf-delegate-sd-jwt-input', 'conf-openid-federation-input', 'conf-vci-version-select', 'conf-key-attestation-select', 'conf-proof-key-select', 'conf-vci-client-id'].forEach((id) => {
         const el = document.getElementById(id);
         if (el && !el.dataset.wired) {
           el.dataset.wired = '1';
@@ -5461,7 +5461,7 @@
       .catch(() => { applyConformanceToControls(); });
   }
 
-  const experimentalFeatures = ['transaction_data', 'delegate_sd_jwt'];
+  const experimentalFeatures = ['transaction_data', 'delegate_sd_jwt', 'openid_federation'];
 
   function experimentalInput(setting) {
     return document.getElementById('conf-' + setting.replace(/_/g, '-') + '-input');

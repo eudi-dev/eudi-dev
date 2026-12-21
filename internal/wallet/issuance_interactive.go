@@ -478,6 +478,7 @@ func encodeInteractiveAuthorizationResponse(envelope *oid4vp.AuthorizationRespon
 // parameters themselves.
 func (w *Wallet) parseInteractiveAuthorizationRequest(request map[string]any, endpoint string) (*oid4vp.Request, error) {
 	opts := oid4vc.ParseOptions{
+		BeforeRequestURIFetch: w.rejectFederationRequestURI,
 		FetchRequestURI: MakeFetchRequestURI(w, func(format string, args ...any) {
 			log.Printf("[VCI] "+format, args...)
 		}),

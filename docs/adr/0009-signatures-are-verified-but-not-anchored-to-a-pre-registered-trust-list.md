@@ -1,6 +1,6 @@
 # Signature checks have no configured trust anchors
 
-When a verifier sends a signed request object, the wallet verifies the JWS against the leaf certificate in the `x5c` header and checks that the supplied chain is internally consistent. When an issuer serves signed Credential Issuer Metadata, the wallet verifies the signature against the leaf certificate in its `x5c` header and checks `typ`, `alg` and a `sub` matching the issuer identifier. The wallet has no configured trust anchors for either check.
+When a verifier sends a signed request object, the wallet verifies the JWS against the leaf certificate in the `x5c` header and checks that the supplied chain is internally consistent. When an issuer serves signed Credential Issuer Metadata, the wallet verifies the signature against the leaf certificate in its `x5c` header and checks `typ`, `alg` and a `sub` matching the issuer identifier. The wallet has no configured trust anchors for either certificate consistency check. The separate [experimental Federation signature diagnostic](../wallet/serve.md#openid-federation) uses explicit out-of-band public keys; it never authorizes a presentation.
 
 ## Trust anchors
 

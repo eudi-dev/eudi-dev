@@ -182,14 +182,17 @@ func TestTheBannerListsCredentialsLikeTheUI(t *testing.T) {
 	}
 }
 
-// The public demo turns on every experimental feature. A feature flag on
+// The public demo enables transaction data and delegation by default. A feature flag on
 // the command wins.
 func TestDemoModeTurnsOnTheExperimentalFeatures(t *testing.T) {
-	if w := resolveServeProfile(t, []string{"--port", "0", "--demo"}); !w.TransactionData || !w.DelegateSDJWT {
+	if w := resolveServeProfile(t, []string{"--port", "0", "--demo"}); !w.TransactionData || !w.DelegateSDJWT || w.OpenIDFederation {
 		t.Errorf("demo: experimental features %+v, want all on", w.Conformance().Settings)
 	}
 	if w := resolveServeProfile(t, []string{"--port", "0", "--demo", "--transaction-data=false"}); w.TransactionData || !w.DelegateSDJWT {
 		t.Errorf("--transaction-data=false with the demo: %+v", w.Conformance().Settings)
+	}
+	if w := resolveServeProfile(t, []string{"--port", "0", "--demo", "--experimental"}); !w.OpenIDFederation {
+		t.Error("explicit --experimental did not enable Federation")
 	}
 	if w := resolveServeProfile(t, []string{"--port", "0", "--demo", "--experimental=false"}); len(w.Conformance().Active()) != 0 {
 		t.Errorf("--experimental=false with the demo: %+v", w.Conformance().Settings)

@@ -1,6 +1,6 @@
 module github.com/eudi-dev/eudi-dev/v3
 
-go 1.26.0
+go 1.26.6
 
 require (
 	github.com/fatih/color v1.18.0
@@ -9,6 +9,7 @@ require (
 	github.com/godbus/dbus/v5 v5.2.2
 	github.com/gofrs/flock v0.13.1
 	github.com/google/uuid v1.6.0
+	github.com/idfoundry/fapigo v0.51.0
 	github.com/jackc/pgx/v5 v5.10.0
 	github.com/makiuchi-d/gozxing v0.1.1
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
