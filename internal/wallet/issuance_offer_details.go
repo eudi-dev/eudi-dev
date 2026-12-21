@@ -157,8 +157,8 @@ func entryLocale(entry map[string]any) string {
 	return tag
 }
 
-// defaultDisplayEntry is the entry the wallet keeps when it does not know its
-// user's languages, as locale.Pick chooses it.
+// defaultDisplayEntry is the display entry for an unknown language, as
+// locale.Pick chooses it.
 func defaultDisplayEntry(raw any) (map[string]any, bool) {
 	return locale.Pick("", displayEntries(raw), entryLocale)
 }
@@ -180,8 +180,9 @@ func displayText(raw any, member string, maxRunes int) locale.Text {
 }
 
 // configurationClaims lists the claim paths of a configuration and the
-// display names of its claims in every language. OID4VCI 1.0 uses an array of objects with a "path". Earlier
-// drafts use a nested object keyed by claim name. Issuers publish both.
+// display names of its claims in every language. OID4VCI 1.0 uses an array
+// of objects with a "path". Earlier drafts use a nested object keyed by claim
+// name. Issuers publish both.
 func configurationClaims(raw any) (paths []string, displayNames map[string]locale.Text) {
 	addDisplayName := func(path string, claim map[string]any) {
 		name := displayText(claim["display"], "name", maxDisplayNameRunes)

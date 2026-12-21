@@ -121,6 +121,65 @@ func TestResolveRetrievesTheClaimsOfClaimsURI(t *testing.T) {
 	}
 }
 
+const paymentSchema = `{"type":"object","required":["amount"]}`
+
+// §4.1: schema_uri "references a [JSON Schema] defining the structure of the
+// payload object". §4.1.2 applies as for ui_labels_uri.
+func TestResolveRetrievesTheSchemaOfSchemaURI(t *testing.T) {
+	ts := scaTypeServer(t, `{"schema_uri":"{base}/schema"}`)
+	ts.docs["/schema"] = paymentSchema
+	claim := "transaction_data_types['" + paymentType + "'].schema_uri"
+	for _, tt := range []struct {
+		name      string
+		integrity string
+		want      string
+	}{
+		{"without an integrity claim", "", paymentSchema},
+		{"with a matching integrity claim", sri(paymentSchema), paymentSchema},
+		{"with a mismatching integrity claim", sri("other"), ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			integrity := IntegrityClaims{}
+			if tt.integrity != "" {
+				integrity.References = map[string]string{claim: tt.integrity}
+			}
+			metadata, err := ts.resolver().Resolve(ts.URL+"/type", integrity)
+			if err != nil {
+				t.Fatalf("Resolve: %v", err)
+			}
+			if name, document := metadata.PayloadSchema(paymentType); name != "" || string(document) != tt.want {
+				t.Errorf("PayloadSchema = %q, %s, want the document %s", name, document, tt.want)
+			}
+			if missing := tt.want == ""; metadata.MissingDocuments() != missing {
+				t.Errorf("MissingDocuments = %v, want %v", metadata.MissingDocuments(), missing)
+			}
+		})
+	}
+}
+
+// §3.2 step 3 takes the schema URI from schema. §4.3 names the built-in
+// types by URN.
+func TestPayloadSchema(t *testing.T) {
+	for _, tt := range []struct {
+		name       string
+		schema     string
+		schemaName string
+		document   string
+	}{
+		{"a URN", `"` + paymentType + `"`, paymentType, ""},
+		{"a URL", `"https://issuer.example/schema"`, "https://issuer.example/schema", ""},
+		{"a schema object", `{"type":"object"}`, "", `{"type":"object"}`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			metadata := &Metadata{TransactionDataTypes: map[string]TransactionDataType{paymentType: {Schema: []byte(tt.schema)}}}
+			name, document := metadata.PayloadSchema(paymentType)
+			if name != tt.schemaName || string(document) != tt.document {
+				t.Errorf("PayloadSchema = %q, %s, want %q, %s", name, document, tt.schemaName, tt.document)
+			}
+		})
+	}
+}
+
 // §3.3.1: the dialog shows every leaf parameter of the payload with the
 // level of its claim metadata, and level 3 when the metadata sets none.
 func TestPayloadParameters(t *testing.T) {
@@ -226,6 +285,7 @@ func TestTransactionDataFindings(t *testing.T) {
 		{"an entry without lang", sca(map[string][]UILabel{LabelAffirmativeAction: {{Value: "Confirm"}}}), "has an entry without lang or value"},
 		{"a long title", sca(map[string][]UILabel{LabelAffirmativeAction: confirm, LabelTransactionTitle: {{Lang: "de", Value: strings.Repeat("ä", 51)}}}), `the transaction_title of urn:eudi:sca:payment:1 in "de" has 51 characters, more than the maximum of 50`},
 		{"no catalogue", sca(nil), ""},
+		{"schema and schema_uri", &Metadata{Category: SCACategory, TransactionDataTypes: map[string]TransactionDataType{paymentType: {Schema: []byte(`"` + paymentType + `"`), SchemaURI: "https://issuer.example/schema"}}}, "has both schema and schema_uri"},
 		{"claims and claims_uri", &Metadata{Category: SCACategory, TransactionDataTypes: map[string]TransactionDataType{paymentType: {Claims: []TransactionDataClaim{}, ClaimsURI: "https://issuer.example/claims"}}}, "has both claims and claims_uri"},
 		{"a visualisation out of range", withClaim(TransactionDataClaim{Path: []any{"payload", "amount"}, Visualisation: 5}), "the claim payload.amount of urn:eudi:sca:payment:1 has the visualisation 5"},
 		{"a display entry without a label", withClaim(TransactionDataClaim{Path: []any{"payload", "amount"}, Display: []TransactionDataClaimDisplay{{Lang: "en"}}}), "has a display entry without a language or label"},

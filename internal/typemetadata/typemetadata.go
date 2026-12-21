@@ -82,8 +82,8 @@ type Metadata struct {
 	// them.
 	Category             string                         `json:"category,omitempty"`
 	TransactionDataTypes map[string]TransactionDataType `json:"transaction_data_types,omitempty"`
-	// Retrieved holds the documents that transaction_data_types reference by
-	// URI, by transaction data type.
+	// Retrieved holds the documents linked from transaction_data_types, by
+	// transaction data type.
 	Retrieved map[string]RetrievedDocuments `json:"retrieved,omitempty"`
 	// Expires is when the documents must be retrieved again (RFC 9111). It is
 	// zero when integrity metadata covers every document (§5.3.4).
@@ -159,8 +159,8 @@ type Resolver struct {
 }
 
 // Resolve retrieves the Type Metadata of vct and of every type it extends,
-// and applies the extensions. It also retrieves the claim metadata and UI
-// labels that transaction_data_types reference (EUDI TS12 v1.0.1 §4.1). integrity holds
+// and applies the extensions. It also retrieves the documents linked from
+// transaction_data_types (EUDI TS12 v1.0.1 §4.1). integrity holds
 // the #integrity claims of the credential.
 func (r Resolver) Resolve(vct string, integrity IntegrityClaims) (*Metadata, error) {
 	now := time.Now
@@ -200,20 +200,23 @@ func (r Resolver) Resolve(vct string, integrity IntegrityClaims) (*Metadata, err
 	return m, nil
 }
 
-// retrieveTransactionDocuments retrieves the claim metadata and the UI
-// label catalogue of each transaction data type that references them by URI.
-// A document that is not available leaves the type without it, and the
-// wallet tries again at the next refresh.
+// retrieveTransactionDocuments retrieves the payload schema, the claim
+// metadata and the UI label catalogue linked from each transaction data
+// type. A document that is not available leaves the type
+// without it, and the wallet tries again at the next refresh.
 func (r Resolver) retrieveTransactionDocuments(m *Metadata, integrity IntegrityClaims, now time.Time) {
 	for typ, entry := range m.TransactionDataTypes {
 		retrieved := m.Retrieved[typ]
+		if entry.SchemaURI != "" && entry.Schema == nil {
+			retrieveInto(r, m, entry.SchemaURI, integrity.reference(typ, "schema_uri"), "payload schema", now, &retrieved.Schema)
+		}
 		if entry.ClaimsURI != "" && entry.Claims == nil {
 			retrieveInto(r, m, entry.ClaimsURI, integrity.reference(typ, "claims_uri"), "claim metadata", now, &retrieved.Claims)
 		}
 		if entry.UILabelsURI != "" && entry.UILabels == nil {
 			retrieveInto(r, m, entry.UILabelsURI, integrity.reference(typ, "ui_labels_uri"), "UI labels", now, &retrieved.UILabels)
 		}
-		if retrieved.Claims != nil || retrieved.UILabels != nil {
+		if retrieved.Schema != nil || retrieved.Claims != nil || retrieved.UILabels != nil {
 			if m.Retrieved == nil {
 				m.Retrieved = map[string]RetrievedDocuments{}
 			}

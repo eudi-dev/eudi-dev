@@ -144,9 +144,9 @@ func (c StoredCredential) typeMetadataKey() (typeMetadataKey, typemetadata.Integ
 }
 
 // refreshTypeMetadata retrieves stale Type Metadata again (§5.3.4, RFC 9111)
-// and saves it. So does metadata with a UI label catalogue that the wallet
-// could not retrieve. Metadata that cannot be retrieved stays until the next
-// attempt.
+// and saves it. It also retries metadata with a missing document of
+// transaction_data_types. Metadata that cannot be retrieved stays until the
+// next attempt.
 func (s *Server) refreshTypeMetadata(now time.Time) error {
 	fresh := map[typeMetadataKey]*typemetadata.Metadata{}
 	for _, cred := range s.wallet.GetCredentials() {

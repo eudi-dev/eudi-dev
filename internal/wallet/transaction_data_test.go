@@ -305,6 +305,15 @@ func TestSCAFindings(t *testing.T) {
 	}}
 	retrieved := &typemetadata.Metadata{Category: typemetadata.SCACategory, TransactionDataTypes: unlabelled.TransactionDataTypes,
 		Retrieved: map[string]typemetadata.RetrievedDocuments{"urn:eudi:sca:payment:1": {UILabels: confirm}}}
+	documentClaim := []typemetadata.TransactionDataClaim{{Path: []any{"payload", "document"}, Display: []typemetadata.TransactionDataClaimDisplay{{Lang: "en", Label: "Document"}}}}
+	signing := func(schema string) *typemetadata.Metadata {
+		return &typemetadata.Metadata{Category: typemetadata.SCACategory, TransactionDataTypes: map[string]typemetadata.TransactionDataType{
+			"urn:example:sign": {Schema: json.RawMessage(schema), Claims: documentClaim, UILabels: confirm},
+		}}
+	}
+	documentSchema := signing(`{"type":"object","required":["document"]}`)
+	sign := oid4vp.NewTransactionData("", map[string]any{"type": "urn:example:sign", "payload": map[string]any{"document": "contract.pdf"}})
+	signNothing := oid4vp.NewTransactionData("", map[string]any{"type": "urn:example:sign", "payload": map[string]any{}})
 	payment := oid4vp.NewTransactionData("", map[string]any{"type": "urn:eudi:sca:payment:1"})
 	amount := oid4vp.NewTransactionData("", map[string]any{"type": "urn:eudi:sca:payment:1", "payload": map[string]any{"amount": 12.5}})
 	login := oid4vp.NewTransactionData("", map[string]any{"type": "urn:eudi:sca:login_risk_transaction:1"})
@@ -323,6 +332,10 @@ func TestSCAFindings(t *testing.T) {
 		"TS12 type without Type Metadata":       {nil, payment, "does not have the category"},
 		"TS12 type on another category":         {&typemetadata.Metadata{Category: "urn:example:other"}, payment, "does not have the category"},
 		"custom type without Type Metadata":     {nil, custom, ""},
+		"payload that matches the schema":       {documentSchema, sign, ""},
+		"payload that misses a member":          {documentSchema, signNothing, "does not match the schema"},
+		"schema that is no JSON Schema":         {signing(`{"type":12}`), sign, "is not a valid JSON Schema"},
+		"schema URN the wallet does not know":   {signing(`"urn:example:unknown"`), sign, "does not know the payload schema"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			list := scaFindings(StoredCredential{VCT: "https://issuer.example/types/card", TypeMetadata: tc.metadata}, []oid4vp.TransactionData{tc.entry})
@@ -340,7 +353,7 @@ func TestSCAFindings(t *testing.T) {
 }
 
 // EUDI TS12 v1.0.1 §3.3.1: the consent dialog shows the UI labels and claim
-// metadata of the SCA Attestation that transaction data binds to. Only an
+// metadata of the bound SCA Attestation. Only an
 // SD-JWT VC with holder binding has a Key Binding JWT, so the dialog can bind
 // like the wallet.
 func TestFlagTransactionData(t *testing.T) {

@@ -40,9 +40,10 @@ type TransactionDataType struct {
 	UILabelsURI string                 `json:"ui_labels_uri,omitempty"`
 }
 
-// RetrievedDocuments are the documents of a transaction data type that its
-// claims_uri and ui_labels_uri reference (EUDI TS12 v1.0.1 §4.1).
+// RetrievedDocuments are the documents at schema_uri, claims_uri and
+// ui_labels_uri of a transaction data type (EUDI TS12 v1.0.1 §4.1).
 type RetrievedDocuments struct {
+	Schema   json.RawMessage        `json:"schema,omitempty"`
 	Claims   []TransactionDataClaim `json:"claims,omitempty"`
 	UILabels map[string][]UILabel   `json:"ui_labels,omitempty"`
 }
@@ -125,11 +126,11 @@ type UILabel struct {
 	Value string `json:"value"`
 }
 
-// MissingDocuments reports whether a document that claims_uri or
-// ui_labels_uri references is not retrieved yet.
+// MissingDocuments reports whether a document at schema_uri, claims_uri or
+// ui_labels_uri is not retrieved yet.
 func (m *Metadata) MissingDocuments() bool {
 	for typ, entry := range m.TransactionDataTypes {
-		if (entry.ClaimsURI != "" && m.TransactionClaims(typ) == nil) || (entry.UILabelsURI != "" && m.UILabels(typ) == nil) {
+		if (entry.SchemaURI != "" && entry.Schema == nil && m.Retrieved[typ].Schema == nil) || (entry.ClaimsURI != "" && m.TransactionClaims(typ) == nil) || (entry.UILabelsURI != "" && m.UILabels(typ) == nil) {
 			return true
 		}
 	}
@@ -145,6 +146,9 @@ func (m *Metadata) TransactionDataFindings() findings.List {
 	var list findings.List
 	for _, typ := range slices.Sorted(maps.Keys(m.TransactionDataTypes)) {
 		entry := m.TransactionDataTypes[typ]
+		if entry.Schema != nil && entry.SchemaURI != "" {
+			list = append(list, findings.TS12.Protocol("§4.1").Newf("transaction_data_types[%s] has both schema and schema_uri", typ))
+		}
 		if entry.Claims != nil && entry.ClaimsURI != "" {
 			list = append(list, findings.TS12.Protocol("§4.1").Newf("transaction_data_types[%s] has both claims and claims_uri", typ))
 		}
@@ -203,7 +207,7 @@ func (m *Metadata) IsSCA() bool {
 }
 
 // PayloadParameter is a leaf parameter of a transaction data payload with
-// the claim metadata that describes it (EUDI TS12 v1.0.1 §3.3.1).
+// its claim metadata (EUDI TS12 v1.0.1 §3.3.1).
 type PayloadParameter struct {
 	// Path starts at the transaction data object, as claim metadata paths
 	// do, such as payload.payee.name.
@@ -288,4 +292,18 @@ func matchesPath(pattern, path []any) bool {
 		}
 	}
 	return true
+}
+
+// PayloadSchema is the schema of the payload of typ. A string in schema
+// names the schema (§3.2 step 3), such as urn:eudi:sca:payment:1 of §4.3. An
+// object in schema and a document from schema_uri are JSON Schemas.
+func (m *Metadata) PayloadSchema(typ string) (name string, document json.RawMessage) {
+	if retrieved := m.Retrieved[typ].Schema; retrieved != nil {
+		return "", retrieved
+	}
+	embedded := m.TransactionDataTypes[typ].Schema
+	if json.Unmarshal(embedded, &name) == nil {
+		return name, nil
+	}
+	return "", embedded
 }

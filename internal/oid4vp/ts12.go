@@ -15,6 +15,7 @@
 package oid4vp
 
 import (
+	"bytes"
 	"embed"
 	"errors"
 	"fmt"
@@ -126,6 +127,65 @@ func TS12Findings(object map[string]any) findings.List {
 		return nil
 	}
 	return ts12Findings("transaction_data", entry)
+}
+
+// payloadSchemaURL names a schema from Type Metadata for the compiler. The
+// compiler needs a URL, and the schema has none.
+const payloadSchemaURL = "https://eudi-dev.invalid/payload-schema.json"
+
+// PayloadSchemaFindings validates the payload of entry against the schema of
+// its type in the SCA Attestation (EUDI TS12 v1.0.1 §3.2 step 4). The schema
+// is either a name or a JSON Schema document. The wallet knows the built-in
+// types of §4.3 by name. It already checks an entry of a built-in type
+// against its schema.
+func PayloadSchemaFindings(entry TransactionData, name string, document []byte) findings.List {
+	if name == entry.Type && slices.Contains(TS12TransactionDataTypes, name) {
+		return nil
+	}
+	payload, ok := entry.Data["payload"].(map[string]any)
+	if !ok {
+		return findings.List{findings.TS12.Protocol("§4.2").Newf("%s of type %q has no payload object", entry.Label(), entry.Type)}
+	}
+	var schema *jsonschema.Schema
+	switch {
+	case document != nil:
+		compiled, err := compilePayloadSchema(document)
+		if err != nil {
+			return findings.List{findings.TS12.Protocol("§4.1").Newf("the payload schema of %q is not a valid JSON Schema: %v", entry.Type, err)}
+		}
+		schema = compiled
+	case slices.Contains(TS12TransactionDataTypes, name):
+		schemas, err := ts12Schemas()
+		if err != nil {
+			return findings.List{findings.Uncited(fmt.Sprintf("the TS12 schemas do not compile: %v", err))}
+		}
+		schema = schemas[name]
+	default:
+		return findings.List{findings.TS12.Protocol("§3.2").Newf("the wallet does not know the payload schema %q of %q", name, entry.Type)}
+	}
+	var list findings.List
+	if err := schema.Validate(payload); err != nil {
+		for _, problem := range schemaProblems(err) {
+			list = append(list, findings.TS12.Protocol("§3.2").Newf("payload of %s does not match the schema of %q: %s", entry.Label(), entry.Type, problem))
+		}
+	}
+	return list
+}
+
+// compilePayloadSchema compiles a schema from Type Metadata. A $ref to
+// another document fails, because the wallet loads no schema from a $ref.
+func compilePayloadSchema(document []byte) (*jsonschema.Schema, error) {
+	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(document))
+	if err != nil {
+		return nil, err
+	}
+	compiler := jsonschema.NewCompiler()
+	compiler.AssertFormat()
+	compiler.UseLoader(noSchemaLoader{})
+	if err := compiler.AddResource(payloadSchemaURL, doc); err != nil {
+		return nil, err
+	}
+	return compiler.Compile(payloadSchemaURL)
 }
 
 // schemaProblems lists the leaf errors of a validation error as "at /path:

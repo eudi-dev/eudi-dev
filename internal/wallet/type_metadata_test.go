@@ -247,3 +247,47 @@ func TestTypeDisplayKeepsEveryLanguage(t *testing.T) {
 		t.Errorf("German display = %+v, want the German name only", german)
 	}
 }
+
+// EUDI TS12 v1.0.1 §4.1: the wallet retrieves the documents linked from
+// transaction_data_types. A missing document is retrieved at the next
+// refresh.
+func TestRefreshRetrievesAMissingSchema(t *testing.T) {
+	w := generateTestWallet(t)
+	var schema atomic.Value
+	schema.Store("")
+	var server *httptest.Server
+	server = httptest.NewTLSServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		doc := ""
+		switch r.URL.Path {
+		case "/type":
+			doc = `{"vct":"` + server.URL + `/type","category":"` + typemetadata.SCACategory + `","transaction_data_types":{"urn:example:sign":{"schema_uri":"` + server.URL + `/schema"}}}`
+		case "/schema":
+			doc = schema.Load().(string)
+		}
+		if doc == "" {
+			http.NotFound(rw, r)
+			return
+		}
+		rw.Header().Set("Content-Type", "application/json")
+		rw.Header().Set("Cache-Control", "max-age=3600")
+		_, _ = rw.Write([]byte(doc))
+	}))
+	t.Cleanup(server.Close)
+	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
+	if err := w.ConfigureOutbound(OutboundConfig{TLSCAPEM: ca}); err != nil {
+		t.Fatal(err)
+	}
+	cred := importTyped(t, w, server.URL+"/type", map[string]any{"given_name": "Alice"})
+	if !cred.TypeMetadata.MissingDocuments() {
+		t.Fatal("the schema was retrieved before the server had it")
+	}
+
+	schema.Store(`{"type":"object","required":["document"]}`)
+	if err := NewServer(w, 0, nil).refreshTypeMetadata(time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	refreshed, _ := w.GetCredential(cred.ID)
+	if _, document := refreshed.TypeMetadata.PayloadSchema("urn:example:sign"); document == nil {
+		t.Errorf("Type Metadata = %+v, want the retrieved schema", refreshed.TypeMetadata)
+	}
+}
