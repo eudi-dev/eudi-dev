@@ -5,6 +5,13 @@ Notable changes by release.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.15.1] - 2026-12-21
+
+### Fixed
+
+- **Transaction layout in the consent dialog.** Parameters of one object, such as the payee and the payee's account, stay together, with space before the next group. The transaction type moved into the details, the security hint is a note and the details toggle has a chevron.
+- **Long claim names in the demo verifier.** Claim names such as `#integrity` paths wrap, so the value column keeps its width.
+
 ## [3.15.0] - 2026-12-21
 
 ### Added
