@@ -445,8 +445,8 @@ func TestDocumentListsPayloadParameters(t *testing.T) {
 	req.MatchedCreds = []Match{{QueryID: "card", CredentialID: "a", SCA: scaMetadata(nil, claims)}, {QueryID: "pid", CredentialID: "b"}}
 
 	for _, tc := range []struct{ accept, want string }{
-		{"", `{"a":[[{"name":"Payee","description":"Who receives the money","value":"Acme","visualisation":1},{"name":"amount","value":12.5,"visualisation":3}],null]}`},
-		{"de", `{"a":[[{"name":"Zahlungsempfänger","value":"Acme","visualisation":1},{"name":"amount","value":12.5,"visualisation":3}],null]}`},
+		{"", `{"a":[[{"path":["payee","name"],"name":"Payee","description":"Who receives the money","value":"Acme","visualisation":1},{"path":["amount"],"name":"amount","value":12.5,"visualisation":3}],null]}`},
+		{"de", `{"a":[[{"path":["payee","name"],"name":"Zahlungsempfänger","value":"Acme","visualisation":1},{"path":["amount"],"name":"amount","value":12.5,"visualisation":3}],null]}`},
 	} {
 		got, _ := json.Marshal(marshal(req, tc.accept)["transaction_claims"])
 		if string(got) != tc.want {

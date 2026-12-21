@@ -4321,10 +4321,14 @@
 
     // Levels 1 and 2 are on the main screen, level 1 prominently. Level 3 is
     // behind the details, and level 4 is left out (EUDI TS12 v1.0.1 §3.3.1).
-    function transactionParametersHtml(params, id) {
-      if (!params.length) return '';
-      return '<dl class="consent-transaction-params" id="' + id + '">' + params.map((param, i) =>
-        '<div class="consent-transaction-param' + (param.visualisation === 1 ? ' prominent' : '') + '" id="' + id + '-' + i + '">' +
+    // Members of one object, such as the name and the account of the payee,
+    // form a group. first is an extra row before the parameters.
+    function transactionParametersHtml(params, id, first = '') {
+      if (!params.length && !first) return '';
+      const parent = param => JSON.stringify((param.path || []).slice(0, -1));
+      const startsGroup = (param, i) => i === 0 ? !!first : parent(param) === '[]' || parent(param) !== parent(params[i - 1]);
+      return '<dl class="consent-transaction-params" id="' + id + '">' + first + params.map((param, i) =>
+        '<div class="consent-transaction-param' + (param.visualisation === 1 ? ' prominent' : '') + (startsGroup(param, i) ? ' group-start' : '') + '" id="' + id + '-' + i + '">' +
           '<dt' + (param.description ? ' title="' + escHtml(param.description) + '"' : '') + '>' + escHtml(param.name) + '</dt>' +
           '<dd>' + escHtml(String(param.value)) + '</dd></div>').join('') + '</dl>';
     }
@@ -4361,7 +4365,6 @@
             '<span class="experimental-tag" id="' + id + '-tag" title="' + tagTitle + '">Experimental</span></span>' +
           (summary ? '<div class="consent-transaction-summary" id="' + id + '-summary">' + summary + '</div>' : '') +
           (labels.security_hint ? '<div class="consent-transaction-hint" id="' + id + '-hint">' + escHtml(labels.security_hint) + '</div>' : '') +
-          (entry.delegate_payload ? '' : '<div class="consent-transaction-type mono" id="' + id + '-type">' + escHtml(entry.type || '(no type)') + '</div>') +
           (Object.keys(members).length ?
             '<details class="consent-transaction-details" id="' + id + '-details"' + (summary ? '' : ' open') + '>' +
               '<summary id="' + id + '-details-summary">Transaction data</summary>' +
@@ -4369,7 +4372,8 @@
                 '<div class="delegation-fields consent-transaction-limits" id="' + id + '-limits">' + entry.delegate_limits.map((limit, i) =>
                   '<div class="delegation-field-label" id="' + id + '-limit-' + i + '-label">' + escHtml(limit.name) + '</div>' +
                   '<div class="delegation-field-value" id="' + id + '-limit-' + i + '">' + delegateLimitHTML(limit) + '</div>').join('') + '</div>' : '') +
-              transactionParametersHtml(more, id + '-more') +
+              transactionParametersHtml(more, id + '-more', entry.delegate_payload ? '' :
+                '<div class="consent-transaction-param"><dt>Type</dt><dd class="mono" id="' + id + '-type">' + escHtml(entry.type || '(no type)') + '</dd></div>') +
               (entry.delegate_payload ? '' :
                 '<pre class="consent-transaction-data" id="' + id + '-data" tabindex="0">' + escHtml(JSON.stringify(members, null, 2)) + '</pre>') +
               (entry.delegate_key_thumbprint ?

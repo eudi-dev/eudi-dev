@@ -492,8 +492,10 @@ func uiLabelTexts(catalogue map[string][]typemetadata.UILabel, accept string) ma
 // PayloadParameter is a payload parameter as the consent dialog shows it.
 // Visualisation is its level of EUDI TS12 v1.0.1 §3.3.1. Name is the label
 // of its claim metadata, or its path in the payload when the metadata has
-// none.
+// none. Path starts below payload. The dialog groups the members of one
+// object.
 type PayloadParameter struct {
+	Path          []any  `json:"path"`
 	Name          string `json:"name"`
 	Description   string `json:"description,omitempty"`
 	Value         any    `json:"value"`
@@ -503,7 +505,7 @@ type PayloadParameter struct {
 func payloadParameters(metadata *typemetadata.Metadata, entry TransactionData, accept string) []PayloadParameter {
 	var params []PayloadParameter
 	for _, param := range metadata.PayloadParameters(entry.Type, entry.Data) {
-		shown := PayloadParameter{Name: typemetadata.PathString(param.Path[1:]), Value: param.Value, Visualisation: 3}
+		shown := PayloadParameter{Path: param.Path[1:], Name: typemetadata.PathString(param.Path[1:]), Value: param.Value, Visualisation: 3}
 		if param.Claim != nil {
 			shown.Visualisation = param.Claim.Level()
 			if display, ok := locale.Pick(accept, param.Claim.Display, typemetadata.TransactionDataClaimDisplay.Language); ok && display.Label != "" {

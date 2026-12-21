@@ -1492,10 +1492,14 @@ textarea.form-input {
 
 /* Payload parameters with the names of the SCA Attestation. Level 1 is
    prominent (EUDI TS12 v1.0.1 §3.3.1). */
+.consent-transaction > .consent-purpose-label {
+  margin-bottom: 8px;
+}
+
 .consent-transaction-params {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
-  gap: 4px 12px;
+  gap: 2px 12px;
   margin: 0;
   font-size: 13px;
   font-weight: 400;
@@ -1518,6 +1522,11 @@ textarea.form-input {
   overflow-wrap: anywhere;
 }
 
+.consent-transaction-param.group-start dt,
+.consent-transaction-param.group-start dd {
+  margin-top: 8px;
+}
+
 .consent-transaction-param.prominent dt,
 .consent-transaction-param.prominent dd {
   font-size: 15px;
@@ -1531,21 +1540,31 @@ textarea.form-input {
     gap: 0;
   }
 
-  .consent-transaction-param dd {
-    margin-bottom: 6px;
+  .consent-transaction-param dt {
+    margin-top: 6px;
+  }
+
+  .consent-transaction-param.group-start dt {
+    margin-top: 14px;
+  }
+
+  .consent-transaction-param.group-start dd {
+    margin-top: 0;
+  }
+
+  .consent-transaction-param:first-child dt {
+    margin-top: 0;
   }
 }
 
-.consent-transaction-type {
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-
+/* The security hint of the SCA Attestation (EUDI TS12 v1.0.1 §3.3.3). */
 .consent-transaction-hint {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--info-bg);
+  color: var(--info-fg);
   font-size: 13px;
-  margin-top: 6px;
-  padding: 6px 10px;
-  border-left: 3px solid var(--warn-fg);
   overflow-wrap: anywhere;
 }
 
@@ -1561,15 +1580,30 @@ textarea.form-input {
 
 .consent-transaction-details summary {
   display: flex;
-  margin-top: 6px;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
   font-size: 13px;
-  color: var(--text-dim);
+  font-weight: 600;
   cursor: pointer;
   list-style: none;
 }
 
 .consent-transaction-details summary::-webkit-details-marker { display: none; }
-.consent-transaction-details summary::after { content: "Show"; margin-left: auto; font-weight: 500; }
+.consent-transaction-details summary::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin-left: 2px;
+  border-right: 2px solid var(--text-dim);
+  border-bottom: 2px solid var(--text-dim);
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+.consent-transaction-details[open] summary::before { transform: rotate(45deg); }
+.consent-transaction-details summary::after { content: "Show"; margin-left: auto; font-weight: 500; color: var(--text-dim); }
 .consent-transaction-details[open] summary::after { content: "Hide"; }
 
 /* JSON keeps its indentation. A long line scrolls inside the box. */
