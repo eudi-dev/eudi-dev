@@ -105,7 +105,7 @@ func (s *Server) handleListCredentials(w http.ResponseWriter, r *http.Request) {
 
 	listing, total := s.management().CredentialListing(offset, limit)
 	for _, summary := range listing {
-		withPublicImagePaths(r, summary)
+		summaryForRequest(w, r, summary)
 	}
 	data, err := json.Marshal(listing)
 	if err != nil {
@@ -150,7 +150,7 @@ func (s *Server) handleImportCredential(w http.ResponseWriter, r *http.Request) 
 		apierror.WriteStatusErr(w, http.StatusBadRequest, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, withPublicImagePaths(r, summary))
+	writeJSON(w, http.StatusCreated, summaryForRequest(w, r, summary))
 }
 
 func (s *Server) handleDeleteCredential(w http.ResponseWriter, r *http.Request) {
@@ -199,5 +199,5 @@ func (s *Server) handleRenewCredential(w http.ResponseWriter, r *http.Request) {
 		apierror.WriteErr(w, http.StatusBadRequest, apierror.InvalidRequest, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, withPublicImagePaths(r, CredentialSummary(*renewed)))
+	writeJSON(w, http.StatusOK, summaryForRequest(w, r, CredentialSummary(*renewed)))
 }

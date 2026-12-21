@@ -26,6 +26,7 @@ import (
 
 	"github.com/eudi-dev/eudi-dev/v3/internal/findings"
 	"github.com/eudi-dev/eudi-dev/v3/internal/jsonutil"
+	"github.com/eudi-dev/eudi-dev/v3/internal/locale"
 	"github.com/eudi-dev/eudi-dev/v3/internal/oid4vc"
 	"github.com/eudi-dev/eudi-dev/v3/internal/typemetadata"
 	"github.com/eudi-dev/eudi-dev/v3/pkg/sdjwt"
@@ -101,19 +102,23 @@ func withTypeMetadata(cred StoredCredential, metadata *typemetadata.Metadata) St
 	return cred
 }
 
-// typeDisplay picks the English display of a type, or its first one.
+// typeDisplay keeps the default display of a type and the text of all its
+// displays.
 func typeDisplay(metadata *typemetadata.Metadata) *oid4vc.CredentialDisplay {
-	if metadata == nil || len(metadata.Display) == 0 {
+	if metadata == nil {
 		return nil
 	}
-	chosen := metadata.Display[0]
-	for _, display := range metadata.Display {
-		if display.Locale == "en" || strings.HasPrefix(display.Locale, "en-") {
-			chosen = display
-			break
+	chosen, ok := locale.Pick("", metadata.Display, func(d typemetadata.Display) string { return d.Locale })
+	if !ok {
+		return nil
+	}
+	display := &oid4vc.CredentialDisplay{Name: chosen.Name, Description: chosen.Description, Locale: chosen.Locale}
+	if len(metadata.Display) > 1 {
+		for _, d := range metadata.Display {
+			display.Translations = append(display.Translations, oid4vc.DisplayTranslation{Locale: d.Locale, Name: d.Name, Description: d.Description})
 		}
 	}
-	return &oid4vc.CredentialDisplay{Name: chosen.Name, Description: chosen.Description, Locale: chosen.Locale}
+	return display
 }
 
 // extendedTypes lists the types a credential extends according to its Type

@@ -24,6 +24,7 @@ import (
 	"github.com/eudi-dev/eudi-dev/v3/internal/findings"
 	"github.com/eudi-dev/eudi-dev/v3/internal/jsonutil"
 	"github.com/eudi-dev/eudi-dev/v3/internal/jws"
+	"github.com/eudi-dev/eudi-dev/v3/internal/locale"
 	"github.com/eudi-dev/eudi-dev/v3/internal/regcert"
 	"github.com/eudi-dev/eudi-dev/v3/internal/validate"
 )
@@ -43,7 +44,7 @@ func requestVerifierInfo(authReq *Request) map[string]any {
 // the access certificate that signed the request, because OpenID4VP 1.0 §5.1
 // requires the wallet to "validate the signature and ensure binding" of
 // information it uses from verifier_info.
-func ConsentRegistration(authReq *Request) (purposes, privacyPolicies []string) {
+func ConsentRegistration(authReq *Request) (purposes []locale.Text, privacyPolicies []string) {
 	return regcert.Purposes(boundRegistrations(authReq))
 }
 

@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/eudi-dev/eudi-dev/v3/internal/mock"
+	"github.com/eudi-dev/eudi-dev/v3/internal/typemetadata"
 )
 
 // typeMetadataServer serves a type that extends a base type. The base type
@@ -230,4 +231,19 @@ func TestIssuanceRejectsACredentialThatBreaksItsTypeMetadata(t *testing.T) {
 			t.Errorf("findings = %v, want the missing claim", result.Findings)
 		}
 	})
+}
+
+// A credential without a display of its own takes every display of its type
+// (SD-JWT VC §5.5), so the listing can follow the user's language.
+func TestTypeDisplayKeepsEveryLanguage(t *testing.T) {
+	display := typeDisplay(&typemetadata.Metadata{Display: []typemetadata.Display{
+		{Locale: "de", Name: "Zahlungskonto"},
+		{Locale: "en", Name: "Payment account", Description: "A sample account"},
+	}})
+	if display == nil || display.Name != "Payment account" || display.Description != "A sample account" {
+		t.Fatalf("display = %+v, want the English display", display)
+	}
+	if german := display.In("de"); german.Name != "Zahlungskonto" || german.Description != "" || german.Translations != nil {
+		t.Errorf("German display = %+v, want the German name only", german)
+	}
 }

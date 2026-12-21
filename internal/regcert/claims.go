@@ -19,6 +19,7 @@ import (
 	"strings"
 
 	"github.com/eudi-dev/eudi-dev/v3/internal/jsonutil"
+	"github.com/eudi-dev/eudi-dev/v3/internal/locale"
 )
 
 func numberClaim(v any) (float64, bool) {
@@ -71,60 +72,43 @@ func InfoEntries(payload map[string]any, name string) []map[string]any {
 	return entries
 }
 
-// Prefer English, then the first available translation. Certificate entries use value.
-// The TS5 data model uses content. Plain strings pass through unchanged.
-func purposeStrings(raw any) []string {
+// purposeTexts reads purposes. Certificate entries use value, and the TS5
+// data model uses content. An array of entries with lang is one purpose in
+// several languages. Plain strings are purposes without a language tag.
+func purposeTexts(raw any) []locale.Text {
 	switch value := raw.(type) {
 	case string:
 		if v := strings.TrimSpace(value); v != "" {
-			return []string{v}
+			return []locale.Text{locale.Plain(v)}
 		}
 	case []any:
-		var plain []string
-		var first, english string
+		var texts []locale.Text
+		var translations locale.Text
 		for _, item := range value {
 			switch entry := item.(type) {
 			case string:
 				if v := strings.TrimSpace(entry); v != "" {
-					plain = append(plain, v)
+					texts = append(texts, locale.Plain(v))
 				}
 			case []any:
 				// srv_description nests each description in its own array
 				// (ETSI TS 119 475 V1.2.1 Annex C).
-				plain = append(plain, purposeStrings(entry)...)
+				texts = append(texts, purposeTexts(entry)...)
 			case map[string]any:
 				text, _ := entry["value"].(string)
 				if text == "" {
 					text, _ = entry["content"].(string)
 				}
-				text = strings.TrimSpace(text)
-				if text == "" {
-					continue
-				}
-				if first == "" {
-					first = text
-				}
-				if lang, _ := entry["lang"].(string); strings.HasPrefix(strings.ToLower(lang), "en") && english == "" {
-					english = text
+				if text = strings.TrimSpace(text); text != "" {
+					lang, _ := entry["lang"].(string)
+					translations = append(translations, locale.Translation{Lang: lang, Value: text})
 				}
 			}
 		}
-		if english != "" {
-			return append(plain, english)
+		if len(translations) > 0 {
+			texts = append(texts, translations)
 		}
-		if first != "" {
-			return append(plain, first)
-		}
-		return plain
+		return texts
 	}
 	return nil
-}
-
-func containsPurpose(purposes []string, purpose string) bool {
-	for _, p := range purposes {
-		if p == purpose {
-			return true
-		}
-	}
-	return false
 }

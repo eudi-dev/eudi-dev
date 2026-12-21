@@ -188,28 +188,30 @@ func (rt *Runtime) Resolve(id, status string) (*Request, bool) {
 // PendingDocsFor returns owned and unowned requests plus the redirect request
 // ID for browsers without cookies. It marshals under the registry lock because
 // resolution changes Status under that lock.
-func (rt *Runtime) PendingDocsFor(owners []string, named string) []map[string]any {
+// PendingDocsFor renders the pending requests in the languages of accept, an
+// Accept-Language value.
+func (rt *Runtime) PendingDocsFor(owners []string, named, accept string) []map[string]any {
 	rt.mu.RLock()
 	defer rt.mu.RUnlock()
 	docs := make([]map[string]any, 0, len(rt.requests))
 	for _, r := range rt.requests {
 		if r.Status == StatusPending && Owns(owners, r, named) {
-			docs = append(docs, marshalConsentRequestFor(r, owners))
+			docs = append(docs, marshalConsentRequestFor(r, owners, accept))
 		}
 	}
 	return docs
 }
 
 // DocFor marshals under the registry lock because resolution changes Status.
-func (rt *Runtime) DocFor(r *Request, owners []string) map[string]any {
+func (rt *Runtime) DocFor(r *Request, owners []string, accept string) map[string]any {
 	rt.mu.RLock()
 	defer rt.mu.RUnlock()
-	return marshalConsentRequestFor(r, owners)
+	return marshalConsentRequestFor(r, owners, accept)
 }
 
 // The UI uses the mine field to choose between a consent dialog and a banner.
-func marshalConsentRequestFor(r *Request, owners []string) map[string]any {
-	doc := marshal(r)
+func marshalConsentRequestFor(r *Request, owners []string, accept string) map[string]any {
+	doc := marshal(r, accept)
 	doc["mine"] = OwnedBy(owners, r.Owner)
 	return doc
 }

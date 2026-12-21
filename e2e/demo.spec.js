@@ -2398,9 +2398,8 @@ test.describe("Custom verifier request builder", () => {
 
 // TS12 §4.1: the login risk type of the payment account references its UI
 // labels by ui_labels_uri. The wallet retrieves them when it stores the
-// credential.
-test("a login risk transaction shows the UI labels the wallet retrieved from ui_labels_uri", async ({ page }) => {
-  test.setTimeout(180_000);
+// credential and shows the language the browser asks for.
+async function loginRiskConsent(page) {
   await clearPending();
   const { body: offer } = await postJSON("/issuer/api/offers?credential=demo-payment-account", {});
   expect((await postJSON("/api/offers", { uri: offer.scheme_uri })).status).toBe(200);
@@ -2420,12 +2419,30 @@ test("a login risk transaction shows the UI labels the wallet retrieved from ui_
     page.locator("#create-request").click(),
   ]);
   const schemeURI = (await page.locator("#scheme-uri").textContent()) || "";
-
   await present(page, schemeURI);
+}
+
+test("a login risk transaction shows the UI labels the wallet retrieved from ui_labels_uri", async ({ page }) => {
+  test.setTimeout(180_000);
+  await loginRiskConsent(page);
   await expect(page.locator("#consent-transaction-0-label")).toHaveText("Confirm your login Experimental");
   await expect(page.locator("#consent-deny")).toHaveText("Cancel");
   await expect(page.locator("#consent-approve")).toHaveText("Confirm");
   await page.locator("#consent-deny").click();
+});
+
+test.describe("German browser", () => {
+  test.use({ locale: "de-DE" });
+
+  test("a login risk transaction shows the German UI labels", async ({ page }) => {
+    test.setTimeout(180_000);
+    await loginRiskConsent(page);
+    await expect(page.locator("#consent-transaction-0-label")).toHaveText("Bestätigen Sie Ihre Anmeldung Experimental");
+    await expect(page.locator("#consent-transaction-0-hint")).toHaveText(/^Ihre Bank fordert Sie nie auf/);
+    await expect(page.locator("#consent-deny")).toHaveText("Abbrechen");
+    await expect(page.locator("#consent-approve")).toHaveText("Bestätigen");
+    await page.locator("#consent-deny").click();
+  });
 });
 
 test.describe("Demo verifier transaction data", () => {

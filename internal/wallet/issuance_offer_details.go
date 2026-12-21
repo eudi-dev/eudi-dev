@@ -21,6 +21,7 @@ import (
 	"github.com/eudi-dev/eudi-dev/v3/internal/consent"
 	"github.com/eudi-dev/eudi-dev/v3/internal/dcql"
 	"github.com/eudi-dev/eudi-dev/v3/internal/findings"
+	"github.com/eudi-dev/eudi-dev/v3/internal/locale"
 	"github.com/eudi-dev/eudi-dev/v3/internal/oid4vc"
 )
 
@@ -55,7 +56,8 @@ func (w *Wallet) describeCredentialOffer(ctx context.Context, offer *oid4vc.Cred
 	if err != nil {
 		details.MetadataError = err.Error()
 	} else {
-		details.IssuerName, details.IssuerLogo = issuerDisplay(metadata)
+		details.IssuerNames, details.IssuerLogo = issuerDisplay(metadata)
+		details.IssuerName = details.IssuerNames.In("")
 		details.NotificationEndpoint, _ = metadata["notification_endpoint"].(string)
 		details.IssuerLogo = w.embedDisplayImage(images, details.IssuerLogo, "issuer_logo")
 		details.ARFFindings = w.issuerARFCheck(metadata, signerChain, offer.CredentialConfigurationIDs)
@@ -96,16 +98,16 @@ func numericValue(v any) (float64, bool) {
 	return 0, false
 }
 
-func issuerDisplay(metadata map[string]any) (name, logo string) {
-	entry, ok := firstDisplayEntry(metadata["display"])
-	if !ok {
-		return "", ""
+// issuerDisplay returns the issuer's name in every language and the logo of
+// the default display entry (OpenID4VCI 1.0 §12.2.4).
+func issuerDisplay(metadata map[string]any) (names locale.Text, logo string) {
+	names = displayText(metadata["display"], "name", 0)
+	if entry, ok := defaultDisplayEntry(metadata["display"]); ok {
+		if logoObj, ok := entry["logo"].(map[string]any); ok {
+			logo, _ = logoObj["uri"].(string)
+		}
 	}
-	name, _ = entry["name"].(string)
-	if logoObj, ok := entry["logo"].(map[string]any); ok {
-		logo, _ = logoObj["uri"].(string)
-	}
-	return name, logo
+	return names, logo
 }
 
 // describeConfiguration keeps unknown configuration IDs, so consent still shows
@@ -123,42 +125,71 @@ func (w *Wallet) describeConfiguration(images *offerImages, metadata map[string]
 	// OID4VCI 1.0 §12.2.4 puts the display array and the claims array under
 	// credential_metadata, one level below the configuration.
 	credentialMetadata, _ := config["credential_metadata"].(map[string]any)
-	if entry, ok := firstDisplayEntry(credentialMetadata["display"]); ok {
+	if entry, ok := defaultDisplayEntry(credentialMetadata["display"]); ok {
 		out.Name, _ = entry["name"].(string)
 		out.Description, _ = entry["description"].(string)
 	}
-	out.Claims, out.ClaimDisplayNames = configurationClaims(credentialMetadata["claims"])
+	out.Claims, out.ClaimDisplayTexts = configurationClaims(credentialMetadata["claims"])
+	for path, text := range out.ClaimDisplayTexts {
+		if out.ClaimDisplayNames == nil {
+			out.ClaimDisplayNames = map[string]string{}
+		}
+		out.ClaimDisplayNames[path] = text.In("")
+	}
 	out.Display = w.resolveCredentialDisplay(images, metadata, id)
 	return out
 }
 
-// firstDisplayEntry returns the issuer's first display entry. It does no locale
-// negotiation.
-func firstDisplayEntry(raw any) (map[string]any, bool) {
-	entries, ok := raw.([]any)
-	if !ok || len(entries) == 0 {
-		return nil, false
+// displayEntries returns the entries of an OpenID4VCI 1.0 §12.2 display array.
+func displayEntries(raw any) []map[string]any {
+	list, _ := raw.([]any)
+	var entries []map[string]any
+	for _, item := range list {
+		if entry, ok := item.(map[string]any); ok {
+			entries = append(entries, entry)
+		}
 	}
-	entry, ok := entries[0].(map[string]any)
-	return entry, ok
+	return entries
+}
+
+func entryLocale(entry map[string]any) string {
+	tag, _ := entry["locale"].(string)
+	return tag
+}
+
+// defaultDisplayEntry is the entry the wallet keeps when it does not know its
+// user's languages, as locale.Pick chooses it.
+func defaultDisplayEntry(raw any) (map[string]any, bool) {
+	return locale.Pick("", displayEntries(raw), entryLocale)
+}
+
+// displayText collects one member of every display entry. A positive
+// maxRunes bounds each value.
+func displayText(raw any, member string, maxRunes int) locale.Text {
+	var text locale.Text
+	for _, entry := range displayEntries(raw) {
+		value, _ := entry[member].(string)
+		if maxRunes > 0 {
+			value = boundDisplayText(value, maxRunes)
+		}
+		if value != "" {
+			text = append(text, locale.Translation{Lang: entryLocale(entry), Value: value})
+		}
+	}
+	return text
 }
 
 // configurationClaims lists the claim paths of a configuration and the
-// display names of its claims. A display name is the name of the claim's first
-// display entry. OID4VCI 1.0 uses an array of objects with a "path". Earlier
+// display names of its claims in every language. OID4VCI 1.0 uses an array of objects with a "path". Earlier
 // drafts use a nested object keyed by claim name. Issuers publish both.
-func configurationClaims(raw any) (paths []string, displayNames map[string]string) {
+func configurationClaims(raw any) (paths []string, displayNames map[string]locale.Text) {
 	addDisplayName := func(path string, claim map[string]any) {
-		entry, ok := firstDisplayEntry(claim["display"])
-		if !ok {
-			return
-		}
-		name, _ := entry["name"].(string)
-		if name = boundDisplayText(name, maxDisplayNameRunes); name == "" {
+		name := displayText(claim["display"], "name", maxDisplayNameRunes)
+		if len(name) == 0 {
 			return
 		}
 		if displayNames == nil {
-			displayNames = map[string]string{}
+			displayNames = map[string]locale.Text{}
 		}
 		displayNames[path] = name
 	}

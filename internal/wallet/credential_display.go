@@ -25,7 +25,9 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"reflect"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -34,6 +36,7 @@ import (
 	"github.com/eudi-dev/eudi-dev/v3/internal/credtemplate"
 	"github.com/eudi-dev/eudi-dev/v3/internal/defaults"
 	"github.com/eudi-dev/eudi-dev/v3/internal/findings"
+	"github.com/eudi-dev/eudi-dev/v3/internal/locale"
 	"github.com/eudi-dev/eudi-dev/v3/internal/oid4vc"
 	"github.com/eudi-dev/eudi-dev/v3/internal/publicpath"
 )
@@ -131,11 +134,14 @@ func displayForListing(c StoredCredential) map[string]any {
 	if d.BackgroundURI != "" {
 		m["background_uri"] = displayImageRef(c.ID, "background", d.BackgroundURI)
 	}
+	if len(d.Translations) > 0 {
+		m["translations"] = d.Translations
+	}
 	return m
 }
 
 // displayImageRef returns the endpoint URL for a stored image. An http(s) URL
-// passes through. HTTP handlers add the path prefix with withPublicImagePaths.
+// passes through. HTTP handlers add the path prefix with summaryForRequest.
 func displayImageRef(id, kind, uri string) string {
 	if strings.HasPrefix(uri, "http://") || strings.HasPrefix(uri, "https://") {
 		return uri
@@ -174,13 +180,14 @@ func dataURIImage(uri string) (contentType string, data []byte, ok bool) {
 	return contentType, decoded, true
 }
 
-// resolveCredentialDisplay uses the first §12.2.4 display entry of the
-// configuration. A display problem is a warning in every mode.
+// resolveCredentialDisplay uses the default §12.2.4 display entry of the
+// configuration and keeps the text of all entries. A display problem is a
+// warning in every mode.
 func (w *Wallet) resolveCredentialDisplay(images *offerImages, metadata map[string]any, configID string) *oid4vc.CredentialDisplay {
 	configs, _ := metadata["credential_configurations_supported"].(map[string]any)
 	config, _ := configs[configID].(map[string]any)
 	credentialMetadata, _ := config["credential_metadata"].(map[string]any)
-	entry, ok := firstDisplayEntry(credentialMetadata["display"])
+	entry, ok := defaultDisplayEntry(credentialMetadata["display"])
 	if !ok {
 		return nil
 	}
@@ -206,8 +213,22 @@ func (w *Wallet) resolveCredentialDisplay(images *offerImages, metadata map[stri
 		d.BackgroundURI = w.cacheDisplayImage(images, uri, "background_image")
 	}
 	w.checkDisplayContrast(images, d)
-	if *d == (oid4vc.CredentialDisplay{}) {
+	if reflect.DeepEqual(*d, oid4vc.CredentialDisplay{}) {
 		return nil
+	}
+	if entries := displayEntries(credentialMetadata["display"]); len(entries) > 1 {
+		for _, entry := range entries {
+			name, _ := entry["name"].(string)
+			description, _ := entry["description"].(string)
+			t := oid4vc.DisplayTranslation{
+				Locale:      boundDisplayText(entryLocale(entry), maxDisplayLocaleRunes),
+				Name:        boundDisplayText(name, maxDisplayNameRunes),
+				Description: boundDisplayText(description, maxDisplayDescriptionRunes),
+			}
+			if t.Name != "" || t.Description != "" {
+				d.Translations = append(d.Translations, t)
+			}
+		}
 	}
 	return d
 }
@@ -633,17 +654,37 @@ func (w *Wallet) rememberIssuerName(cred *StoredCredential, name string) {
 	}
 }
 
-// withPublicImagePaths adds the request's path prefix to the display image
-// URLs of a credential summary.
-func withPublicImagePaths(r *http.Request, summary map[string]any) map[string]any {
+// summaryForRequest picks the translations of a credential summary that
+// match the request's Accept-Language and adds the request's path prefix to
+// the display image URLs.
+func summaryForRequest(w http.ResponseWriter, r *http.Request, summary map[string]any) map[string]any {
+	if !slices.Contains(w.Header().Values("Vary"), "Accept-Language") {
+		w.Header().Add("Vary", "Accept-Language")
+	}
+	accept := r.Header.Get("Accept-Language")
+	if names, ok := summary["issuer_names"].(locale.Text); ok {
+		summary["issuer_name"] = names.In(accept)
+		delete(summary, "issuer_names")
+	}
 	display, _ := summary["display"].(map[string]any)
-	prefix := publicpath.Prefix(r)
-	if display == nil || prefix == "" {
+	if display == nil {
 		return summary
 	}
-	for _, key := range []string{"logo_uri", "background_uri"} {
-		if p, ok := display[key].(string); ok && strings.HasPrefix(p, "/api/") {
-			display[key] = prefix + p
+	if translations, ok := display["translations"].([]oid4vc.DisplayTranslation); ok {
+		chosen, _ := locale.Pick(accept, translations, func(t oid4vc.DisplayTranslation) string { return t.Locale })
+		delete(display, "name")
+		delete(display, "description")
+		delete(display, "locale")
+		addStringDetail(display, "name", chosen.Name)
+		addStringDetail(display, "description", chosen.Description)
+		addStringDetail(display, "locale", chosen.Locale)
+		delete(display, "translations")
+	}
+	if prefix := publicpath.Prefix(r); prefix != "" {
+		for _, key := range []string{"logo_uri", "background_uri"} {
+			if p, ok := display[key].(string); ok && strings.HasPrefix(p, "/api/") {
+				display[key] = prefix + p
+			}
 		}
 	}
 	return summary

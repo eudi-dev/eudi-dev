@@ -34,6 +34,7 @@ import (
 	"github.com/eudi-dev/eudi-dev/v3/internal/findings"
 	"github.com/eudi-dev/eudi-dev/v3/internal/format"
 	"github.com/eudi-dev/eudi-dev/v3/internal/jws"
+	"github.com/eudi-dev/eudi-dev/v3/internal/locale"
 	"github.com/eudi-dev/eudi-dev/v3/internal/oid4vc"
 	"github.com/eudi-dev/eudi-dev/v3/internal/registrar"
 )
@@ -155,7 +156,7 @@ func TestConsentShowsTheBoundRegistration(t *testing.T) {
 	params := f.request(t, f.registration(t, registrationClaims(relyingPartyID)))
 
 	purposes, policies := ConsentRegistration(params)
-	if !reflect.DeepEqual(purposes, []string{"Check the age of the user"}) || !reflect.DeepEqual(policies, []string{"https://verifier.example/privacy"}) {
+	if !reflect.DeepEqual(locale.Strings(purposes, ""), []string{"Check the age of the user"}) || !reflect.DeepEqual(policies, []string{"https://verifier.example/privacy"}) {
 		t.Errorf("purposes %v policies %v, want the English purpose and the privacy policy", purposes, policies)
 	}
 	if got := RegisteredName(params); got != "Test Verifier" {

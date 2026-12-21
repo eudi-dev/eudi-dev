@@ -14,6 +14,8 @@
 
 package oid4vc
 
+import "github.com/eudi-dev/eudi-dev/v3/internal/locale"
+
 // CredentialDisplay is an OpenID4VCI 1.0 §12.2.4 display entry in the flat
 // form stored with a credential in the wallet, so the card renders without
 // contacting the issuer. An image field holds a data URI or an "asset:"
@@ -28,4 +30,25 @@ type CredentialDisplay struct {
 	BackgroundColor string `json:"background_color,omitempty"`
 	TextColor       string `json:"text_color,omitempty"`
 	BackgroundURI   string `json:"background_uri,omitempty"`
+	// Translations holds the name and description of every display entry,
+	// so the wallet shows the language its user asks for. The images and
+	// colors are those of the entry in Name.
+	Translations []DisplayTranslation `json:"translations,omitempty"`
+}
+
+// DisplayTranslation is the text of one display entry.
+type DisplayTranslation struct {
+	Locale      string `json:"locale,omitempty"`
+	Name        string `json:"name,omitempty"`
+	Description string `json:"description,omitempty"`
+}
+
+// In returns a copy whose text is the translation matching accept, an
+// Accept-Language value.
+func (d CredentialDisplay) In(accept string) CredentialDisplay {
+	if chosen, ok := locale.Pick(accept, d.Translations, func(t DisplayTranslation) string { return t.Locale }); ok {
+		d.Name, d.Description, d.Locale = chosen.Name, chosen.Description, chosen.Locale
+	}
+	d.Translations = nil
+	return d
 }

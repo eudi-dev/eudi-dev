@@ -322,7 +322,12 @@ func (w *Wallet) storeReceivedCredential(credResp map[string]any, d credentialDe
 		d.report(typed.problems...)
 	}
 	primary.TypeMetadata = typed.metadata
-	primary.IssuerName, _ = issuerDisplay(d.metadata)
+	if names, _ := issuerDisplay(d.metadata); len(names) > 0 {
+		primary.IssuerName = names.In("")
+		if len(names) > 1 {
+			primary.IssuerNames = names
+		}
+	}
 	if d.display == nil {
 		d.display = typeDisplay(typed.metadata)
 	}

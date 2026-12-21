@@ -25,6 +25,7 @@ import (
 
 	"github.com/eudi-dev/eudi-dev/v3/internal/delegatepayload"
 	"github.com/eudi-dev/eudi-dev/v3/internal/findings"
+	"github.com/eudi-dev/eudi-dev/v3/internal/locale"
 	"github.com/eudi-dev/eudi-dev/v3/internal/oid4vc"
 	"github.com/eudi-dev/eudi-dev/v3/internal/typemetadata"
 )
@@ -76,7 +77,7 @@ type Request struct {
 	Findings findings.List
 	// Purposes and privacy policy links from the request's registration
 	// certificates, for the consent dialog.
-	Purposes        []string
+	Purposes        []locale.Text
 	PrivacyPolicies []string
 	// TransactionData is what the user authorizes with the presentation
 	// (OpenID4VP 1.0 §8.4).
@@ -275,7 +276,9 @@ type SubmissionResult struct {
 	Discarded bool `json:"discarded,omitempty"`
 }
 
-func marshal(r *Request) map[string]any {
+// marshal renders r for a user whose languages are accept, an
+// Accept-Language value.
+func marshal(r *Request, accept string) map[string]any {
 	m := map[string]any{
 		"id":                  r.ID,
 		"type":                r.Type,
@@ -294,14 +297,14 @@ func marshal(r *Request) map[string]any {
 		m["dcql_query"] = r.DCQLQuery
 	}
 	if len(r.Purposes) > 0 {
-		m["purposes"] = r.Purposes
+		m["purposes"] = locale.Strings(r.Purposes, accept)
 	}
 	if len(r.PrivacyPolicies) > 0 {
 		m["privacy_policies"] = r.PrivacyPolicies
 	}
 	if len(r.TransactionData) > 0 {
 		m["transaction_data"] = r.TransactionData
-		if labels := transactionLabels(r); len(labels) > 0 {
+		if labels := transactionLabels(r, accept); len(labels) > 0 {
 			m["transaction_labels"] = labels
 		}
 	}
@@ -316,7 +319,7 @@ func marshal(r *Request) map[string]any {
 		m["offer_configs"] = r.OfferConfigs
 	}
 	if r.OfferDetails != nil {
-		m["offer_details"] = r.OfferDetails
+		m["offer_details"] = r.OfferDetails.in(accept)
 	}
 	// Issuance offers have no Request Object, so only presentations carry
 	// client_auth.
@@ -355,9 +358,35 @@ type OfferedCredential struct {
 	// ClaimDisplayNames maps a path in Claims to the claim's display name
 	// from the issuer metadata. A claim without a display name has no entry.
 	ClaimDisplayNames map[string]string `json:"claim_display_names,omitempty"`
+	// ClaimDisplayTexts holds every translation of ClaimDisplayNames.
+	ClaimDisplayTexts map[string]locale.Text `json:"-"`
 	// Display images get the same address checks as images of issued
 	// credentials. --adhoc-display-images can keep HTTPS URLs for the browser.
 	Display *oid4vc.CredentialDisplay `json:"display,omitempty"`
+}
+
+// in returns a copy of d in the language that matches accept.
+func (d *OfferDetails) in(accept string) *OfferDetails {
+	out := *d
+	if len(d.IssuerNames) > 0 {
+		out.IssuerName = d.IssuerNames.In(accept)
+	}
+	out.Credentials = make([]OfferedCredential, len(d.Credentials))
+	for i, offered := range d.Credentials {
+		if offered.Display != nil && len(offered.Display.Translations) > 0 {
+			display := offered.Display.In(accept)
+			offered.Display = &display
+			offered.Name, offered.Description = display.Name, display.Description
+		}
+		if len(offered.ClaimDisplayTexts) > 0 {
+			offered.ClaimDisplayNames = map[string]string{}
+			for path, text := range offered.ClaimDisplayTexts {
+				offered.ClaimDisplayNames[path] = text.In(accept)
+			}
+		}
+		out.Credentials[i] = offered
+	}
+	return &out
 }
 
 // OfferDetails combines the offer with optional issuer metadata for the
@@ -365,10 +394,12 @@ type OfferedCredential struct {
 type OfferDetails struct {
 	Issuer     string `json:"issuer"`
 	IssuerName string `json:"issuer_name,omitempty"`
-	IssuerLogo string `json:"issuer_logo,omitempty"`
-	Grant      string `json:"grant,omitempty"`
-	TxCode     bool   `json:"tx_code,omitempty"`
-	TxCodeHint string `json:"tx_code_hint,omitempty"`
+	// IssuerNames holds every translation of IssuerName.
+	IssuerNames locale.Text `json:"-"`
+	IssuerLogo  string      `json:"issuer_logo,omitempty"`
+	Grant       string      `json:"grant,omitempty"`
+	TxCode      bool        `json:"tx_code,omitempty"`
+	TxCodeHint  string      `json:"tx_code_hint,omitempty"`
 	// OID4VCI 1.0 defines these three members on tx_code. The dialog uses them
 	// to size and type its input and to show the issuer's wording.
 	TxCodeInputMode   string              `json:"tx_code_input_mode,omitempty"`
@@ -414,7 +445,7 @@ func OwnedBy(owners []string, want string) bool {
 
 // transactionLabels maps a credential ID to the UI labels of its SCA
 // Attestation, by transaction data type and UI element.
-func transactionLabels(r *Request) map[string]map[string]map[string]string {
+func transactionLabels(r *Request, accept string) map[string]map[string]map[string]string {
 	result := map[string]map[string]map[string]string{}
 	add := func(matches []Match) {
 		for _, match := range matches {
@@ -425,8 +456,8 @@ func transactionLabels(r *Request) map[string]map[string]map[string]string {
 			for typ, elements := range match.TransactionLabels {
 				texts := map[string]string{}
 				for element, labels := range elements {
-					if text := typemetadata.LabelText(labels); text != "" {
-						texts[element] = text
+					if label, ok := locale.Pick(accept, labels, func(l typemetadata.UILabel) string { return l.Lang }); ok && label.Value != "" {
+						texts[element] = label.Value
 					}
 				}
 				types[typ] = texts

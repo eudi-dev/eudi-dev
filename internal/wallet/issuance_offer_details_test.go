@@ -20,17 +20,19 @@ import (
 )
 
 // The consent dialog shows each offered claim by its display name from the
-// issuer metadata, in the OpenID4VCI 1.0 claims array and in the nested object
-// of earlier drafts.
+// issuer metadata in the user's language, in the OpenID4VCI 1.0 claims array
+// and in the nested object of earlier drafts.
 func TestConfigurationClaimsDisplayNames(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		raw       any
+		accept    string
 		wantPaths []string
 		wantNames map[string]string
 	}{
 		{
-			name: "claims array",
+			name:   "claims array",
+			accept: "de-AT,de;q=0.9",
 			raw: []any{
 				map[string]any{"path": []any{"given_name"}, "display": []any{
 					map[string]any{"name": "Given name", "locale": "en-US"},
@@ -41,7 +43,7 @@ func TestConfigurationClaimsDisplayNames(t *testing.T) {
 				map[string]any{"path": []any{"seat"}, "display": []any{map[string]any{"name": "  "}}},
 			},
 			wantPaths: []string{"given_name", "address.street_address", "tier", "seat"},
-			wantNames: map[string]string{"given_name": "Given name", "address.street_address": "Street"},
+			wantNames: map[string]string{"given_name": "Vorname", "address.street_address": "Street"},
 		},
 		{
 			name: "nested object",
@@ -59,9 +61,16 @@ func TestConfigurationClaimsDisplayNames(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			paths, names := configurationClaims(tc.raw)
+			paths, texts := configurationClaims(tc.raw)
 			if !reflect.DeepEqual(paths, tc.wantPaths) {
 				t.Errorf("paths = %v, want %v", paths, tc.wantPaths)
+			}
+			var names map[string]string
+			for path, text := range texts {
+				if names == nil {
+					names = map[string]string{}
+				}
+				names[path] = text.In(tc.accept)
 			}
 			if !reflect.DeepEqual(names, tc.wantNames) {
 				t.Errorf("display names = %v, want %v", names, tc.wantNames)

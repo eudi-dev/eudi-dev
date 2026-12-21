@@ -144,7 +144,7 @@ func TestIssuedCertificatesWorkWithoutTheRegistry(t *testing.T) {
 	if findings := regcert.OverAskingFindings(certs[0], query("birthdate")); len(findings) != 1 {
 		t.Errorf("an unregistered claim: %v, want one finding", findings)
 	}
-	if purposes, _ := oid4vp.ConsentRegistration(signedARFRequest(t, fresh, key, chain, verifierInfo)); len(purposes) != 1 || purposes[0] != "Age check" {
+	if purposes, _ := oid4vp.ConsentRegistration(signedARFRequest(t, fresh, key, chain, verifierInfo)); len(purposes) != 1 || purposes[0].In("") != "Age check" {
 		t.Errorf("purposes %v, want Age check", purposes)
 	}
 }

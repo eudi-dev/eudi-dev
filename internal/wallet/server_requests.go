@@ -32,8 +32,8 @@ import (
 
 func (s *Server) handleListRequests(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store, private")
-	w.Header().Set("Vary", "Cookie, "+OwnerHeader)
-	writeJSON(w, http.StatusOK, s.wallet.Consents().PendingDocsFor(callerOwners(r), namedRequest(r)))
+	w.Header().Set("Vary", "Cookie, "+OwnerHeader+", Accept-Language")
+	writeJSON(w, http.StatusOK, s.wallet.Consents().PendingDocsFor(callerOwners(r), namedRequest(r), r.Header.Get("Accept-Language")))
 }
 
 // Limit each stream write so disconnected readers release their goroutine and
@@ -82,6 +82,7 @@ func (s *Server) handleRequestStream(w http.ResponseWriter, r *http.Request) {
 	// to. A buffered stream delivers a consent request only with the next
 	// keepalive.
 	w.Header().Set("X-Accel-Buffering", "no")
+	w.Header().Set("Vary", "Accept-Language")
 	flusher.Flush()
 
 	// Keepalives prevent proxies from dropping idle streams and causing repeated
@@ -101,7 +102,7 @@ func (s *Server) handleRequestStream(w http.ResponseWriter, r *http.Request) {
 			if !consent.Owns(owners, announced.Request, namedRequest(r)) {
 				continue
 			}
-			doc := s.wallet.Consents().DocFor(announced.Request, owners)
+			doc := s.wallet.Consents().DocFor(announced.Request, owners, r.Header.Get("Accept-Language"))
 			doc["updated"] = announced.Updated
 			data, err := json.Marshal(doc)
 			if err != nil {

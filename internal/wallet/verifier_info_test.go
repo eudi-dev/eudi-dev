@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/eudi-dev/eudi-dev/v3/internal/format"
+	"github.com/eudi-dev/eudi-dev/v3/internal/locale"
 	"github.com/eudi-dev/eudi-dev/v3/internal/mock"
 	"github.com/eudi-dev/eudi-dev/v3/internal/oid4vc"
 	"github.com/eudi-dev/eudi-dev/v3/internal/oid4vp"
@@ -66,7 +67,7 @@ func verifierInfoPayload(entries ...map[string]any) map[string]any {
 func purposesOf(payload map[string]any) ([]string, []string) {
 	certs, problems := verifiedRegistrationCertificates(payload)
 	purposes, _ := regcert.Purposes(certs)
-	return purposes, problems
+	return locale.Strings(purposes, ""), problems
 }
 
 func TestVerifierInfoPurposes(t *testing.T) {
@@ -95,6 +96,20 @@ func TestVerifierInfoPurposes(t *testing.T) {
 		))
 		if len(purposes) != 1 || purposes[0] != "Ticket check" {
 			t.Errorf("purposes = %v, want the English content", purposes)
+		}
+	})
+
+	t.Run("a localized purpose follows the browser's language", func(t *testing.T) {
+		cert := signTestRegistrationCertificate(t, w, []any{
+			map[string]any{"lang": "en", "value": "Ticket check"},
+			map[string]any{"lang": "de", "value": "Ticketpruefung"},
+		})
+		certs, _ := verifiedRegistrationCertificates(verifierInfoPayload(
+			map[string]any{"format": "registration_cert", "data": cert},
+		))
+		purposes, _ := regcert.Purposes(certs)
+		if got := locale.Strings(purposes, "de-DE,en;q=0.5"); !slices.Equal(got, []string{"Ticketpruefung"}) {
+			t.Errorf("purposes = %v, want the German content", got)
 		}
 	})
 
@@ -284,7 +299,7 @@ func TestARFChecksOverAsking(t *testing.T) {
 func TestTheConsentShowsOnlyBoundRegistrations(t *testing.T) {
 	reg := generateTestWallet(t)
 	key, chain, verifierInfo := registeredVerifier(t, reg)
-	if purposes, _ := oid4vp.ConsentRegistration(signedARFRequest(t, reg, key, chain, verifierInfo)); !slices.Equal(purposes, []string{"Age check"}) {
+	if purposes, _ := oid4vp.ConsentRegistration(signedARFRequest(t, reg, key, chain, verifierInfo)); !slices.Equal(locale.Strings(purposes, ""), []string{"Age check"}) {
 		t.Errorf("bound certificate: purposes %v, want Age check", purposes)
 	}
 	otherKey, otherChain, _ := registeredVerifier(t, reg)
@@ -322,7 +337,7 @@ func TestTheConsentBindsByTheRelyingPartyIdentifier(t *testing.T) {
 		t.Fatal(err)
 	}
 	request := signedARFRequest(t, reg, key, chain, `[{"format":"registration_cert","data":"`+otherService+`"}]`)
-	if purposes, _ := oid4vp.ConsentRegistration(request); !slices.Equal(purposes, []string{"Age check"}) {
+	if purposes, _ := oid4vp.ConsentRegistration(request); !slices.Equal(locale.Strings(purposes, ""), []string{"Age check"}) {
 		t.Errorf("purposes %v, want Age check", purposes)
 	}
 	if findings := oid4vp.ARFFindings(request); !containsSubstring(findings.Texts(), "RPRC_17a") {

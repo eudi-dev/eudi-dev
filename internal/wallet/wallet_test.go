@@ -473,7 +473,7 @@ func TestPendingRequestDocsListOnlyPendingRequests(t *testing.T) {
 	w.Consents().Create(req1)
 	w.Consents().Create(req2)
 
-	pending := w.Consents().PendingDocsFor(nil, "")
+	pending := w.Consents().PendingDocsFor(nil, "", "")
 	if len(pending) != 1 || pending[0]["id"] != "req-1" {
 		t.Fatalf("pending requests %v, want req-1 only", pending)
 	}
@@ -665,7 +665,7 @@ func TestMarshalConsentRequest(t *testing.T) {
 		DCQLQuery: map[string]any{"credentials": []any{}},
 	}
 
-	m := consent.NewRuntime().DocFor(req, nil)
+	m := consent.NewRuntime().DocFor(req, nil, "")
 
 	if m["id"] != "req-1" {
 		t.Errorf("expected id req-1, got %v", m["id"])
@@ -696,7 +696,7 @@ func TestMarshalConsentRequest_MinimalFields(t *testing.T) {
 		CreatedAt: time.Now(),
 	}
 
-	m := consent.NewRuntime().DocFor(req, nil)
+	m := consent.NewRuntime().DocFor(req, nil, "")
 
 	if _, ok := m["nonce"]; ok {
 		t.Error("expected no nonce field when empty")
@@ -751,7 +751,7 @@ func TestMarshalConsentRequest_ClientAuthSigned(t *testing.T) {
 	}
 	applyClientAuth(req, signedRequestParams(t, "verifier.example", ""))
 
-	m := consent.NewRuntime().DocFor(req, nil)
+	m := consent.NewRuntime().DocFor(req, nil, "")
 	auth, ok := m["client_auth"].(map[string]any)
 	if !ok {
 		t.Fatalf("expected client_auth object, got %v", m["client_auth"])
@@ -774,7 +774,7 @@ func TestMarshalConsentRequest_ClientAuthUnsigned(t *testing.T) {
 	}
 	applyClientAuth(req, &oid4vp.Request{AuthorizationRequest: oid4vc.AuthorizationRequest{ClientID: req.ClientID}})
 
-	m := consent.NewRuntime().DocFor(req, nil)
+	m := consent.NewRuntime().DocFor(req, nil, "")
 	auth, ok := m["client_auth"].(map[string]any)
 	if !ok {
 		t.Fatalf("expected client_auth object, got %v", m["client_auth"])
@@ -802,7 +802,7 @@ func TestMarshalConsentRequest_ClientAuthInvalidSignature(t *testing.T) {
 	}
 	applyClientAuth(req, params)
 
-	auth := consent.NewRuntime().DocFor(req, nil)["client_auth"].(map[string]any)
+	auth := consent.NewRuntime().DocFor(req, nil, "")["client_auth"].(map[string]any)
 	if auth["signed"] != false {
 		t.Errorf("expected signed false for a broken signature, got %v", auth["signed"])
 	}
@@ -821,7 +821,7 @@ func TestMarshalConsentRequest_ClientName(t *testing.T) {
 	}
 	applyClientAuth(req, signedRequestParams(t, "verifier.example", "Example Verifier"))
 
-	m := consent.NewRuntime().DocFor(req, nil)
+	m := consent.NewRuntime().DocFor(req, nil, "")
 	if m["client_name"] != "Example Verifier" {
 		t.Errorf("expected client_name from client_metadata, got %v", m["client_name"])
 	}
@@ -836,7 +836,7 @@ func TestMarshalConsentRequest_IssuanceNoClientAuth(t *testing.T) {
 		CreatedAt: time.Now(),
 	}
 
-	m := consent.NewRuntime().DocFor(req, nil)
+	m := consent.NewRuntime().DocFor(req, nil, "")
 	if _, ok := m["client_auth"]; ok {
 		t.Error("expected no client_auth for a pure issuance request")
 	}

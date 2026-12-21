@@ -30,6 +30,14 @@ A credential has `issuer_name` when the issuer metadata names the issuer (OID4VC
 
 Protected baseline credentials cannot be deleted or revoked through the API. Individual operations return `403`. Deleting all credentials preserves protected entries and reports `kept_protected`. The public demo marks its generated PIDs as protected. Changing the flag requires direct access to stored state, such as editing `wallet.json` on the file backend.
 
+### Languages
+
+Issuers, verifiers and Type Metadata give texts in several languages. The credentials, the consent requests and their event stream show each text in the language of the request's `Accept-Language` header. Without a match, or without the header, they show English, else the first language. These answers send `Vary: Accept-Language` ([ADR-0035](../adr/0035-the-wallet-picks-translations-per-request.md)).
+
+```bash
+curl -H 'Accept-Language: de' http://localhost:8085/api/credentials
+```
+
 ### Errors
 
 Every endpoint under `/api` answers errors with the same JSON object. So do the registrar and the decoder. It has the shape of an OAuth 2.0 error response (RFC 6749 §5.2). `error` is a code for programs. `error_description` says what went wrong.

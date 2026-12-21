@@ -58,7 +58,7 @@ func TestACreatedRegistrationCertificatePassesTheWalletsChecks(t *testing.T) {
 	if got := regcert.OverAskingFindings(certs[0], pidQueryForRegistration()); len(got) != 0 {
 		t.Errorf("over-asking findings %v, want none", got)
 	}
-	if got, _ := regcert.Purposes([]map[string]any{certs[0]}); len(got) != 1 || got[0] != "Age check" {
+	if got, _ := regcert.Purposes([]map[string]any{certs[0]}); len(got) != 1 || got[0].In("") != "Age check" {
 		t.Errorf("purpose %v, want Age check", got)
 	}
 	if certs[0]["sub"] != semanticIdentifier(t, rp) || certs[0]["registry_uri"] != rp.RegistryURI {

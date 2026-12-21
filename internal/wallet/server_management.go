@@ -41,7 +41,7 @@ func (s *Server) handleGetCredential(w http.ResponseWriter, r *http.Request) {
 		apierror.WriteStatusErr(w, http.StatusNotFound, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, withPublicImagePaths(r, summary))
+	writeJSON(w, http.StatusOK, summaryForRequest(w, r, summary))
 }
 
 // Use the local status list for managed entries. Otherwise fetch the list referenced
@@ -281,7 +281,7 @@ func (s *Server) handleIssueCredential(w http.ResponseWriter, r *http.Request) {
 	if req.SaveAsTemplate != "" {
 		s.templatesChanged()
 	}
-	writeJSON(w, http.StatusCreated, withPublicImagePaths(r, summary))
+	writeJSON(w, http.StatusCreated, summaryForRequest(w, r, summary))
 }
 
 // visitorLimitStatus answers 403 when the shared wallet refuses a change.

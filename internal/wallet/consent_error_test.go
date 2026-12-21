@@ -107,7 +107,7 @@ func TestNextErrorFillsTheInteractiveDialog(t *testing.T) {
 	go func() { done <- authorizeRequest(t, srv, presentationParams(t, verifier.URL)) }()
 	pending := waitForPendingRequest(t, srv.wallet)
 
-	doc := srv.wallet.Consents().DocFor(pending, nil)
+	doc := srv.wallet.Consents().DocFor(pending, nil, "")
 	want := &consent.NextErrorOverride{Error: "wallet_unavailable", ErrorDescription: "Busy"}
 	if got, _ := doc["next_error"].(*consent.NextErrorOverride); got == nil || *got != *want {
 		t.Fatalf("dialog next_error = %v, want %v", doc["next_error"], want)
@@ -127,7 +127,7 @@ func TestNextErrorFillsTheInteractiveDialog(t *testing.T) {
 	// The dialog used the override up.
 	go authorizeRequest(t, srv, presentationParams(t, verifier.URL))
 	next := waitForPendingRequest(t, srv.wallet)
-	if _, ok := srv.wallet.Consents().DocFor(next, nil)["next_error"]; ok {
+	if _, ok := srv.wallet.Consents().DocFor(next, nil, "")["next_error"]; ok {
 		t.Fatal("the next dialog still offers the override")
 	}
 	serverRequest(t, srv, "POST", "/api/requests/"+next.ID+"/deny", "")
@@ -321,7 +321,7 @@ func TestTheNextErrorFillsOnlyTheDialogOfItsBrowser(t *testing.T) {
 		t.Helper()
 		go as(who, httptest.NewRequest(http.MethodGet, "/authorize?"+presentationParams(t, verifier.URL).Encode(), nil))
 		pending := waitForPendingRequest(t, srv.wallet)
-		doc := srv.wallet.Consents().DocFor(pending, nil)
+		doc := srv.wallet.Consents().DocFor(pending, nil, "")
 		if rec := as(who, httptest.NewRequest(http.MethodPost, "/api/requests/"+pending.ID+"/deny", nil)); rec.Code != http.StatusOK {
 			t.Fatalf("deny: %d %s", rec.Code, rec.Body.String())
 		}

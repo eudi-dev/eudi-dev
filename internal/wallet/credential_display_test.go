@@ -714,6 +714,58 @@ func TestResolveCredentialDisplayBoundsIssuerText(t *testing.T) {
 	}
 }
 
+// The wallet keeps the text of every display entry and lists a credential in
+// the language of the user's browser. Without Accept-Language it uses
+// English, whatever entry comes first.
+func TestCredentialListingPicksTheUsersLanguage(t *testing.T) {
+	w := generateTestWallet(t)
+	metadata := map[string]any{
+		"display": []any{
+			map[string]any{"name": "Acme Bank AG", "locale": "de"},
+			map[string]any{"name": "Acme Bank", "locale": "en"},
+		},
+		"credential_configurations_supported": map[string]any{
+			"cfg": map[string]any{
+				"credential_metadata": map[string]any{
+					"display": []any{
+						map[string]any{"name": "Konto", "description": "Ein Konto", "locale": "de-DE"},
+						map[string]any{"name": "Account", "locale": "en-US", "background_color": "#12107c"},
+					},
+				},
+			},
+		},
+	}
+	display := w.resolveCredentialDisplay(nil, metadata, "cfg")
+	if display == nil || display.Name != "Account" || display.BackgroundColor != "#12107c" {
+		t.Fatalf("display = %+v, want the English entry", display)
+	}
+	names, _ := issuerDisplay(metadata)
+	cred := StoredCredential{ID: "c", Format: "dc+sd-jwt", Display: display, IssuerName: names.In(""), IssuerNames: names}
+
+	for _, tc := range []struct{ accept, name, description, issuer string }{
+		{"", "Account", "", "Acme Bank"},
+		{"de-AT", "Konto", "Ein Konto", "Acme Bank AG"},
+	} {
+		rec := httptest.NewRecorder()
+		r := httptest.NewRequest(http.MethodGet, "/api/credentials", nil)
+		if tc.accept != "" {
+			r.Header.Set("Accept-Language", tc.accept)
+		}
+		summary := summaryForRequest(rec, r, CredentialSummary(cred))
+		summaryForRequest(rec, r, CredentialSummary(cred))
+		got := summary["display"].(map[string]any)
+		if got["name"] != tc.name || (got["description"] != nil) != (tc.description != "") || summary["issuer_name"] != tc.issuer {
+			t.Errorf("Accept-Language %q: display %v, issuer %v, want %s, %q, %s", tc.accept, got, summary["issuer_name"], tc.name, tc.description, tc.issuer)
+		}
+		if got["background_color"] != "#12107c" || got["translations"] != nil || summary["issuer_names"] != nil {
+			t.Errorf("Accept-Language %q: summary %v, want the English colors and no translations", tc.accept, summary)
+		}
+		if vary := rec.Header().Values("Vary"); !slices.Equal(vary, []string{"Accept-Language"}) {
+			t.Errorf("Vary = %v, want Accept-Language once", vary)
+		}
+	}
+}
+
 func TestPresentUnboundSDJWTOmitsKeyBinding(t *testing.T) {
 	w := generateTestWallet(t)
 	noStatus := ""

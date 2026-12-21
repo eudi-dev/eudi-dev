@@ -116,7 +116,7 @@ func newDeferredIssuance(t deferredTransaction) (*DeferredIssuance, error) {
 	}
 	seconds := max(int(t.interval/time.Second), 1)
 	vct, docType := credentialTypeForConfiguration(t.metadata, t.renewal.ConfigurationID)
-	issuerName, _ := issuerDisplay(t.metadata)
+	issuerNames, _ := issuerDisplay(t.metadata)
 	now := time.Now()
 	return &DeferredIssuance{
 		ID:                   newCredentialID(),
@@ -127,7 +127,7 @@ func newDeferredIssuance(t deferredTransaction) (*DeferredIssuance, error) {
 		VCT:                  vct,
 		DocType:              docType,
 		Display:              t.display,
-		IssuerName:           issuerName,
+		IssuerName:           issuerNames.In(""),
 		AccessToken:          t.grant.accessToken,
 		AuthScheme:           t.grant.authScheme,
 		AccessTokenExpiresAt: t.grant.expiresAt(now),

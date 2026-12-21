@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eudi-dev/eudi-dev/v3/internal/locale"
 	"github.com/eudi-dev/eudi-dev/v3/internal/oid4vc"
 	"github.com/eudi-dev/eudi-dev/v3/internal/typemetadata"
 )
@@ -397,7 +398,7 @@ func TestCreateRefusesRequestsBeyondTheOwnerCap(t *testing.T) {
 func TestDocumentListsTransactionData(t *testing.T) {
 	req := NewRequest(TypePresentation, "")
 	req.TransactionData = []TransactionData{{Type: "urn:eudi:sca:payment:1", CredentialIDs: []string{"pid"}, Data: map[string]any{"payload": map[string]any{"transaction_id": "t1"}}}}
-	got, _ := json.Marshal(marshal(req)["transaction_data"])
+	got, _ := json.Marshal(marshal(req, "")["transaction_data"])
 	if want := `[{"type":"urn:eudi:sca:payment:1","credential_ids":["pid"],"data":{"payload":{"transaction_id":"t1"}}}]`; string(got) != want {
 		t.Errorf("transaction_data = %s, want %s", got, want)
 	}
@@ -415,9 +416,47 @@ func TestDocumentListsTransactionLabels(t *testing.T) {
 	req.MatchedCreds = []Match{{QueryID: "card", CredentialID: "a", TransactionLabels: map[string]map[string][]typemetadata.UILabel{"urn:eudi:sca:payment:1": payment}}}
 	req.CredentialOptions = &CredentialOptions{Queries: []QueryOptions{{ID: "card", Candidates: []Match{req.MatchedCreds[0], {QueryID: "card", CredentialID: "b"}}}}}
 
-	got, _ := json.Marshal(marshal(req)["transaction_labels"])
+	got, _ := json.Marshal(marshal(req, "")["transaction_labels"])
 	if want := `{"a":{"urn:eudi:sca:payment:1":{"affirmative_action_label":"Confirm payment","transaction_title":"Ihre Zahlung"}}}`; string(got) != want {
 		t.Errorf("transaction_labels = %s, want %s", got, want)
+	}
+}
+
+// The document shows the purposes, the transaction labels and the offered
+// credentials in the language of the user's browser.
+func TestDocumentPicksTheUsersLanguage(t *testing.T) {
+	payment := map[string][]typemetadata.UILabel{
+		typemetadata.LabelAffirmativeAction: {{Lang: "en", Value: "Confirm payment"}, {Lang: "de", Value: "Zahlung bestätigen"}},
+	}
+	req := NewRequest(TypePresentation, "")
+	req.Purposes = []locale.Text{{{Lang: "en", Value: "Age check"}, {Lang: "de", Value: "Altersprüfung"}}, locale.Plain("Fraud prevention")}
+	req.TransactionData = []TransactionData{{Type: "urn:eudi:sca:payment:1", CredentialIDs: []string{"card"}}}
+	req.MatchedCreds = []Match{{QueryID: "card", CredentialID: "a", TransactionLabels: map[string]map[string][]typemetadata.UILabel{"urn:eudi:sca:payment:1": payment}}}
+	req.OfferDetails = &OfferDetails{
+		IssuerName:  "Acme Bank",
+		IssuerNames: locale.Text{{Lang: "en", Value: "Acme Bank"}, {Lang: "de", Value: "Acme Bank AG"}},
+		Credentials: []OfferedCredential{{
+			ID: "account", Name: "Account",
+			Display: &oid4vc.CredentialDisplay{Name: "Account", Locale: "en", Translations: []oid4vc.DisplayTranslation{
+				{Locale: "en", Name: "Account"}, {Locale: "de", Name: "Konto", Description: "Ein Konto"},
+			}},
+			ClaimDisplayNames: map[string]string{"iban": "Account number"},
+			ClaimDisplayTexts: map[string]locale.Text{"iban": {{Lang: "en", Value: "Account number"}, {Lang: "de", Value: "Kontonummer"}}},
+		}},
+	}
+
+	for _, tc := range []struct{ accept, want string }{
+		{"", `{"offer":{"issuer":"","issuer_name":"Acme Bank","credentials":[{"id":"account","name":"Account","claim_display_names":{"iban":"Account number"},"display":{"name":"Account","locale":"en"}}]},"purposes":["Age check","Fraud prevention"],"transaction_labels":{"a":{"urn:eudi:sca:payment:1":{"affirmative_action_label":"Confirm payment"}}}}`},
+		{"de-DE,de;q=0.9,en;q=0.8", `{"offer":{"issuer":"","issuer_name":"Acme Bank AG","credentials":[{"id":"account","name":"Konto","description":"Ein Konto","claim_display_names":{"iban":"Kontonummer"},"display":{"name":"Konto","description":"Ein Konto","locale":"de"}}]},"purposes":["Altersprüfung","Fraud prevention"],"transaction_labels":{"a":{"urn:eudi:sca:payment:1":{"affirmative_action_label":"Zahlung bestätigen"}}}}`},
+	} {
+		doc := marshal(req, tc.accept)
+		got, _ := json.Marshal(map[string]any{"purposes": doc["purposes"], "transaction_labels": doc["transaction_labels"], "offer": doc["offer_details"]})
+		if string(got) != tc.want {
+			t.Errorf("Accept-Language %q:\n got %s\nwant %s", tc.accept, got, tc.want)
+		}
+	}
+	if req.OfferDetails.Credentials[0].Name != "Account" {
+		t.Error("marshal changed the stored offer")
 	}
 }
 

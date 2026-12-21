@@ -19,7 +19,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strings"
 	"unicode/utf8"
 
 	"github.com/eudi-dev/eudi-dev/v3/internal/findings"
@@ -89,19 +88,6 @@ type TransactionDataClaimDisplay struct {
 type UILabel struct {
 	Lang  string `json:"lang"`
 	Value string `json:"value"`
-}
-
-// LabelText is the English label, or the first one.
-func LabelText(labels []UILabel) string {
-	for _, label := range labels {
-		if label.Lang == "en" || strings.HasPrefix(label.Lang, "en-") {
-			return label.Value
-		}
-	}
-	if len(labels) == 0 {
-		return ""
-	}
-	return labels[0].Value
 }
 
 // MissingUILabels reports whether a catalogue that ui_labels_uri references

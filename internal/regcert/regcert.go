@@ -28,6 +28,7 @@ import (
 	"github.com/eudi-dev/eudi-dev/v3/internal/format"
 	"github.com/eudi-dev/eudi-dev/v3/internal/jsonutil"
 	"github.com/eudi-dev/eudi-dev/v3/internal/jws"
+	"github.com/eudi-dev/eudi-dev/v3/internal/locale"
 	"github.com/eudi-dev/eudi-dev/v3/internal/registrar"
 	"github.com/eudi-dev/eudi-dev/v3/internal/statuslist"
 	"github.com/eudi-dev/eudi-dev/v3/internal/validate"
@@ -126,14 +127,14 @@ func StatusFindings(cert map[string]any, client *http.Client, statusCAs []*x509.
 
 // Purposes collects the purposes and the privacy policy links of
 // registration certificates, each once.
-func Purposes(certs []map[string]any) (purposes, privacyPolicies []string) {
+func Purposes(certs []map[string]any) (purposes []locale.Text, privacyPolicies []string) {
 	for _, cert := range certs {
-		for _, purpose := range purposeStrings(cert["purpose"]) {
-			if !containsPurpose(purposes, purpose) {
+		for _, purpose := range purposeTexts(cert["purpose"]) {
+			if !slices.ContainsFunc(purposes, func(p locale.Text) bool { return slices.Equal(p, purpose) }) {
 				purposes = append(purposes, purpose)
 			}
 		}
-		if policy := jsonutil.Text(cert["privacy_policy"]); format.IsWebURL(policy) && !containsPurpose(privacyPolicies, policy) {
+		if policy := jsonutil.Text(cert["privacy_policy"]); format.IsWebURL(policy) && !slices.Contains(privacyPolicies, policy) {
 			privacyPolicies = append(privacyPolicies, policy)
 		}
 	}
@@ -210,7 +211,7 @@ func ContentFindings(cert map[string]any) findings.List {
 	if jsonutil.Text(cert["privacy_policy"]) == "" {
 		miss("privacy_policy", findings.ETSI119475.Registration("GEN-5.2.4-01"))
 	}
-	if len(purposeStrings(cert["srv_description"])) == 0 {
+	if len(purposeTexts(cert["srv_description"])) == 0 {
 		miss("srv_description", findings.ETSI119475.Registration("GEN-5.2.4-01"))
 	}
 	if !nonEmptyList(cert["entitlements"]) {
@@ -315,7 +316,7 @@ func ProviderContentFindings(cert map[string]any) findings.List {
 	if jsonutil.Text(cert["sub"]) == "" {
 		miss("sub (provider identifier)", findings.ARF.Registration("RPRC_07"))
 	}
-	if len(purposeStrings(cert["srv_description"])) == 0 {
+	if len(purposeTexts(cert["srv_description"])) == 0 {
 		miss("srv_description", findings.ETSI119475.Registration("GEN-5.2.4-01"))
 	}
 	if !nonEmptyList(cert["entitlements"]) {

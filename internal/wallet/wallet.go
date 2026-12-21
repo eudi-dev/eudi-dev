@@ -40,6 +40,7 @@ import (
 	"github.com/eudi-dev/eudi-dev/v3/internal/experimental"
 	"github.com/eudi-dev/eudi-dev/v3/internal/findings"
 	"github.com/eudi-dev/eudi-dev/v3/internal/jsonutil"
+	"github.com/eudi-dev/eudi-dev/v3/internal/locale"
 	"github.com/eudi-dev/eudi-dev/v3/internal/mock"
 	"github.com/eudi-dev/eudi-dev/v3/internal/oid4vc"
 	"github.com/eudi-dev/eudi-dev/v3/internal/oid4vp"
@@ -405,6 +406,8 @@ type StoredCredential struct {
 	// The issuer's own display name (OpenID4VCI 1.0 §12.2.4). Anyone can choose
 	// it, so it never stands in for the issuer identity.
 	IssuerName string `json:"issuer_name,omitempty"`
+	// IssuerNames holds every translation of IssuerName.
+	IssuerNames locale.Text `json:"issuer_names,omitempty"`
 	// The processed Type Metadata of an SD-JWT VC with an HTTPS vct
 	// (draft-ietf-oauth-sd-jwt-vc-19 §5).
 	TypeMetadata *typemetadata.Metadata `json:"type_metadata,omitempty"`
@@ -1422,6 +1425,9 @@ func CredentialSummary(c StoredCredential) map[string]any {
 		summary["issuer"] = issuer
 	}
 	addStringDetail(summary, "issuer_name", c.IssuerName)
+	if len(c.IssuerNames) > 0 {
+		summary["issuer_names"] = c.IssuerNames
+	}
 	if signature := credentialSignatureState(c); signature != nil {
 		summary["signature"] = signature
 	}
