@@ -5,6 +5,17 @@ Notable changes by release.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.15.0] - 2026-12-21
+
+### Added
+
+- **TS12 labels in the consent dialog.** For a transaction that binds to an SCA Attestation, the dialog takes its title, buttons and security hint from the UI labels of the attestation's Type Metadata. It names each payload parameter with the claim metadata and places it by its level. Levels 1 and 2 are on the main screen and level 3 under the details. The dialog leaves out level 4 (EUDI TS12 v1.0.1 §3.3). The wallet retrieves `ui_labels_uri` and `claims_uri` when it stores the credential, checks their `#integrity` claims (§4.1.2) and tries again every hour if one can't be retrieved. Missing labels are a warning. The demo payment account references the parameter names and UI labels of its login type by URI. See [transaction data](docs/wallet/presenting.md#transaction-data). Thanks to [thidalgosalvador](https://github.com/thidalgosalvador) for the report (#29).
+- **Payload schema of the SCA Attestation.** The wallet checks the payload of a transaction against the JSON Schema for its type in the SCA Attestation, in `schema` or at `schema_uri` (EUDI TS12 v1.0.1 §3.2 step 4). A payload that doesn't match is a warning. See [transaction data](docs/wallet/presenting.md#transaction-data).
+
+### Changed
+
+- **Texts in the browser's language.** Issuer and credential names, claim names, the verifier's purpose and TS12 labels follow the browser's `Accept-Language`, else English, else the first language given. The wallet's own interface stays English. See [ADR 0035](docs/adr/0035-the-wallet-picks-translations-per-request.md).
+
 ## [3.14.0] - 2026-12-03
 
 ### Added
