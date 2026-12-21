@@ -171,13 +171,13 @@ type Match struct {
 	// ClaimSets lists the matching claim_sets options when there is more than
 	// one. The first is the automatic selection.
 	ClaimSets []ClaimSet `json:"claim_sets,omitempty"`
-	// KeyBinding tells the consent dialog which credential transaction data
-	// binds to (ADR-0031).
+	// KeyBinding marks a credential with a Key Binding JWT. Transaction data
+	// binds to such a credential (ADR-0031).
 	KeyBinding bool `json:"key_binding,omitempty"`
-	// TransactionLabels are the UI labels of the credential's SCA Attestation
-	// for the transaction data types of the request, in every language (EUDI
-	// TS12 v1.0.1 §3.3.3). marshal picks one language.
-	TransactionLabels map[string]map[string][]typemetadata.UILabel `json:"-"`
+	// SCA is the Type Metadata of the credential when it is an SCA
+	// Attestation. It has the UI labels and claim metadata for transaction
+	// data in every language (EUDI TS12 v1.0.1 §3.3), and marshal picks one.
+	SCA *typemetadata.Metadata `json:"-"`
 }
 
 // ClaimSet is a matching claim_sets option of a credential. Index
@@ -304,8 +304,10 @@ func marshal(r *Request, accept string) map[string]any {
 	}
 	if len(r.TransactionData) > 0 {
 		m["transaction_data"] = r.TransactionData
-		if labels := transactionLabels(r, accept); len(labels) > 0 {
+		labels, claims := transactionDisplay(r, accept)
+		if len(labels) > 0 {
 			m["transaction_labels"] = labels
+			m["transaction_claims"] = claims
 		}
 	}
 	if len(r.Findings) > 0 {
@@ -443,26 +445,28 @@ func OwnedBy(owners []string, want string) bool {
 	return false
 }
 
-// transactionLabels maps a credential ID to the UI labels of its SCA
-// Attestation, by transaction data type and UI element.
-func transactionLabels(r *Request, accept string) map[string]map[string]map[string]string {
-	result := map[string]map[string]map[string]string{}
+// transactionDisplay maps the ID of each SCA Attestation to its UI labels by
+// transaction data type and UI element, and to the payload parameters of
+// each transaction data entry. A delegate entry has no parameters.
+func transactionDisplay(r *Request, accept string) (labels map[string]map[string]map[string]string, claims map[string][][]PayloadParameter) {
+	labels, claims = map[string]map[string]map[string]string{}, map[string][][]PayloadParameter{}
 	add := func(matches []Match) {
 		for _, match := range matches {
-			if len(match.TransactionLabels) == 0 {
+			if match.SCA == nil {
 				continue
 			}
 			types := map[string]map[string]string{}
-			for typ, elements := range match.TransactionLabels {
-				texts := map[string]string{}
-				for element, labels := range elements {
-					if label, ok := locale.Pick(accept, labels, func(l typemetadata.UILabel) string { return l.Lang }); ok && label.Value != "" {
-						texts[element] = label.Value
-					}
+			entries := make([][]PayloadParameter, len(r.TransactionData))
+			for i, entry := range r.TransactionData {
+				if texts := uiLabelTexts(match.SCA.UILabels(entry.Type), accept); len(texts) > 0 {
+					types[entry.Type] = texts
 				}
-				types[typ] = texts
+				if entry.DelegatePayload == nil {
+					entries[i] = payloadParameters(match.SCA, entry, accept)
+				}
 			}
-			result[match.CredentialID] = types
+			labels[match.CredentialID] = types
+			claims[match.CredentialID] = entries
 		}
 	}
 	add(r.MatchedCreds)
@@ -472,5 +476,41 @@ func transactionLabels(r *Request, accept string) map[string]map[string]map[stri
 			add(query.NonMatching)
 		}
 	}
-	return result
+	return labels, claims
+}
+
+func uiLabelTexts(catalogue map[string][]typemetadata.UILabel, accept string) map[string]string {
+	texts := map[string]string{}
+	for element, labels := range catalogue {
+		if label, ok := locale.Pick(accept, labels, func(l typemetadata.UILabel) string { return l.Lang }); ok && label.Value != "" {
+			texts[element] = label.Value
+		}
+	}
+	return texts
+}
+
+// PayloadParameter is a payload parameter as the consent dialog shows it.
+// Visualisation is its level of EUDI TS12 v1.0.1 §3.3.1. Name is the label
+// of its claim metadata, or its path in the payload when the metadata has
+// none.
+type PayloadParameter struct {
+	Name          string `json:"name"`
+	Description   string `json:"description,omitempty"`
+	Value         any    `json:"value"`
+	Visualisation int    `json:"visualisation"`
+}
+
+func payloadParameters(metadata *typemetadata.Metadata, entry TransactionData, accept string) []PayloadParameter {
+	var params []PayloadParameter
+	for _, param := range metadata.PayloadParameters(entry.Type, entry.Data) {
+		shown := PayloadParameter{Name: typemetadata.PathString(param.Path[1:]), Value: param.Value, Visualisation: 3}
+		if param.Claim != nil {
+			shown.Visualisation = param.Claim.Level()
+			if display, ok := locale.Pick(accept, param.Claim.Display, typemetadata.TransactionDataClaimDisplay.Language); ok && display.Label != "" {
+				shown.Name, shown.Description = display.Label, display.Description
+			}
+		}
+		params = append(params, shown)
+	}
+	return params
 }

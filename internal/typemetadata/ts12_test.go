@@ -15,6 +15,8 @@
 package typemetadata
 
 import (
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -24,11 +26,14 @@ const paymentType = "urn:eudi:sca:payment:1"
 
 const uiLabelsCatalogue = `{"affirmative_action_label":[{"lang":"en","value":"Confirm payment"}],"transaction_title":[{"lang":"en","value":"Your payment"}]}`
 
+const claimsCatalogue = `[{"path":["payload","payee","name"],"visualisation":1,"display":[{"locale":"en","label":"Payee"},{"locale":"de","label":"Empfänger"}]}]`
+
 func scaTypeServer(t *testing.T, paymentEntry string) *typeServer {
 	t.Helper()
 	return newTypeServer(t, map[string]string{
 		"/type":   `{"vct":"{base}/type","category":"urn:eu:europa:ec:eudi:sua:sca","transaction_data_types":{"` + paymentType + `":` + paymentEntry + `}}`,
 		"/labels": uiLabelsCatalogue,
+		"/claims": claimsCatalogue,
 	})
 }
 
@@ -72,10 +77,90 @@ func TestResolveRetrievesTheUILabelsOfUILabelsURI(t *testing.T) {
 			if got != tt.want {
 				t.Errorf("affirmative_action_label = %q, want %q", got, tt.want)
 			}
-			if missing := tt.want == ""; metadata.MissingUILabels() != missing || (len(failed) > 0) != missing {
-				t.Errorf("MissingUILabels = %v, failed retrievals %v", metadata.MissingUILabels(), failed)
+			if missing := tt.want == ""; metadata.MissingDocuments() != missing || (len(failed) > 0) != missing {
+				t.Errorf("MissingDocuments = %v, failed retrievals %v", metadata.MissingDocuments(), failed)
 			}
 		})
+	}
+}
+
+// §4.1: claims_uri "references a JSON document containing an array of
+// objects" with the claim metadata. §4.1.2 applies as for ui_labels_uri.
+func TestResolveRetrievesTheClaimsOfClaimsURI(t *testing.T) {
+	ts := scaTypeServer(t, `{"schema":"`+paymentType+`","claims_uri":"{base}/claims"}`)
+	claim := "transaction_data_types['" + paymentType + "'].claims_uri"
+	for _, tt := range []struct {
+		name      string
+		integrity string
+		want      string
+	}{
+		{"without an integrity claim", "", "Empfänger"},
+		{"with a matching integrity claim", sri(claimsCatalogue), "Empfänger"},
+		{"with a mismatching integrity claim", sri("other"), ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			integrity := IntegrityClaims{}
+			if tt.integrity != "" {
+				integrity.References = map[string]string{claim: tt.integrity}
+			}
+			metadata, err := ts.resolver().Resolve(ts.URL+"/type", integrity)
+			if err != nil {
+				t.Fatalf("Resolve: %v", err)
+			}
+			got := ""
+			if claims := metadata.TransactionClaims(paymentType); len(claims) == 1 && len(claims[0].Display) == 2 {
+				got = claims[0].Display[1].Label
+			}
+			if got != tt.want {
+				t.Errorf("label = %q, want %q", got, tt.want)
+			}
+			if missing := tt.want == ""; metadata.MissingDocuments() != missing {
+				t.Errorf("MissingDocuments = %v, want %v", metadata.MissingDocuments(), missing)
+			}
+		})
+	}
+}
+
+// §3.3.1: the dialog shows every leaf parameter of the payload with the
+// level of its claim metadata, and level 3 when the metadata sets none.
+func TestPayloadParameters(t *testing.T) {
+	metadata := &Metadata{TransactionDataTypes: map[string]TransactionDataType{paymentType: {Claims: []TransactionDataClaim{
+		{Path: []any{"payload", "payee", "name"}, Visualisation: 1},
+		{Path: []any{"payload", "amount"}},
+		{Path: []any{"payload", "items", nil, "id"}, Visualisation: 4},
+		{Path: []any{"payload", "codes", float64(1)}, Visualisation: 2},
+	}}}}
+	data := map[string]any{
+		"type": paymentType,
+		"payload": map[string]any{
+			"amount":   12.5,
+			"currency": "EUR",
+			"payee":    map[string]any{"name": "Acme", "id": "DE01"},
+			"items":    []any{map[string]any{"id": "a"}, map[string]any{"id": "b"}},
+			"codes":    []any{"x", "y"},
+			"note":     nil,
+		},
+	}
+	var got []string
+	for _, param := range metadata.PayloadParameters(paymentType, data) {
+		level := 3
+		if param.Claim != nil {
+			level = param.Claim.Level()
+		}
+		got = append(got, fmt.Sprintf("%s=%v@%d", PathString(param.Path), param.Value, level))
+	}
+	want := []string{
+		"payload.payee.name=Acme@1",
+		"payload.amount=12.5@3",
+		"payload.items[0].id=a@4",
+		"payload.items[1].id=b@4",
+		"payload.codes[1]=y@2",
+		"payload.codes[0]=x@3",
+		"payload.currency=EUR@3",
+		"payload.payee.id=DE01@3",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("parameters =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
 
@@ -114,18 +199,23 @@ func TestResolveKeepsTheEmbeddedUILabelsNextToUILabelsURI(t *testing.T) {
 	if got := metadata.UILabels(paymentType)[LabelAffirmativeAction]; len(got) != 1 || got[0].Value != "Pay" {
 		t.Errorf("affirmative_action_label = %+v, want the embedded label", got)
 	}
-	if list := metadata.UILabelFindings(); len(list) != 1 || !strings.Contains(list[0].String(), "has both ui_labels and ui_labels_uri") {
+	if list := metadata.TransactionDataFindings(); len(list) != 1 || !strings.Contains(list[0].String(), "has both ui_labels and ui_labels_uri") {
 		t.Errorf("findings = %v, want the §4.1 finding", list.Texts())
 	}
 }
 
 // §3.3.3: affirmative_action_label is REQUIRED, every entry has lang and
-// value, and the values have maximum lengths.
-func TestUILabelFindings(t *testing.T) {
+// value, and the values have maximum lengths. §3.3.2: a claim has a
+// visualisation between 1 and 4 and labels with a language. §4.1: an
+// embedded member excludes its _uri counterpart.
+func TestTransactionDataFindings(t *testing.T) {
 	sca := func(labels map[string][]UILabel) *Metadata {
 		return &Metadata{Category: SCACategory, TransactionDataTypes: map[string]TransactionDataType{paymentType: {UILabels: labels}}}
 	}
 	confirm := []UILabel{{Lang: "en", Value: "Confirm"}}
+	withClaim := func(claim TransactionDataClaim) *Metadata {
+		return &Metadata{Category: SCACategory, TransactionDataTypes: map[string]TransactionDataType{paymentType: {Claims: []TransactionDataClaim{claim}}}}
+	}
 	tests := []struct {
 		name     string
 		metadata *Metadata
@@ -136,11 +226,15 @@ func TestUILabelFindings(t *testing.T) {
 		{"an entry without lang", sca(map[string][]UILabel{LabelAffirmativeAction: {{Value: "Confirm"}}}), "has an entry without lang or value"},
 		{"a long title", sca(map[string][]UILabel{LabelAffirmativeAction: confirm, LabelTransactionTitle: {{Lang: "de", Value: strings.Repeat("ä", 51)}}}), `the transaction_title of urn:eudi:sca:payment:1 in "de" has 51 characters, more than the maximum of 50`},
 		{"no catalogue", sca(nil), ""},
+		{"claims and claims_uri", &Metadata{Category: SCACategory, TransactionDataTypes: map[string]TransactionDataType{paymentType: {Claims: []TransactionDataClaim{}, ClaimsURI: "https://issuer.example/claims"}}}, "has both claims and claims_uri"},
+		{"a visualisation out of range", withClaim(TransactionDataClaim{Path: []any{"payload", "amount"}, Visualisation: 5}), "the claim payload.amount of urn:eudi:sca:payment:1 has the visualisation 5"},
+		{"a display entry without a label", withClaim(TransactionDataClaim{Path: []any{"payload", "amount"}, Display: []TransactionDataClaimDisplay{{Lang: "en"}}}), "has a display entry without a language or label"},
+		{"a display entry with locale only", withClaim(TransactionDataClaim{Path: []any{"payload", "amount"}, Display: []TransactionDataClaimDisplay{{Locale: "en", Label: "Amount"}}}), ""},
 		{"labels of a credential that is no SCA Attestation", &Metadata{TransactionDataTypes: map[string]TransactionDataType{paymentType: {UILabels: map[string][]UILabel{}}}}, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			list := tt.metadata.UILabelFindings()
+			list := tt.metadata.TransactionDataFindings()
 			if tt.want == "" {
 				if len(list) > 0 {
 					t.Errorf("findings = %v, want none", list.Texts())

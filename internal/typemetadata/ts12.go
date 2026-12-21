@@ -40,13 +40,29 @@ type TransactionDataType struct {
 	UILabelsURI string                 `json:"ui_labels_uri,omitempty"`
 }
 
+// RetrievedDocuments are the documents of a transaction data type that its
+// claims_uri and ui_labels_uri reference (EUDI TS12 v1.0.1 §4.1).
+type RetrievedDocuments struct {
+	Claims   []TransactionDataClaim `json:"claims,omitempty"`
+	UILabels map[string][]UILabel   `json:"ui_labels,omitempty"`
+}
+
 // UILabels is the UI label catalogue of the transaction data type typ,
 // embedded or retrieved from ui_labels_uri.
 func (m *Metadata) UILabels(typ string) map[string][]UILabel {
 	if labels := m.TransactionDataTypes[typ].UILabels; labels != nil {
 		return labels
 	}
-	return m.RetrievedUILabels[typ]
+	return m.Retrieved[typ].UILabels
+}
+
+// TransactionClaims is the claim metadata of the transaction data type typ,
+// embedded or retrieved from claims_uri.
+func (m *Metadata) TransactionClaims(typ string) []TransactionDataClaim {
+	if claims := m.TransactionDataTypes[typ].Claims; claims != nil {
+		return claims
+	}
+	return m.Retrieved[typ].Claims
 }
 
 // The UI elements of EUDI TS12 v1.0.1 §3.3.3.
@@ -70,8 +86,19 @@ var labelMaxLengths = map[string]int{
 type TransactionDataClaim struct {
 	Path    []any                         `json:"path"`
 	Display []TransactionDataClaimDisplay `json:"display,omitempty"`
-	// Visualisation is 1 to 4. A wallet applies 3 when it is absent.
+	// Visualisation is 1 to 4 (§3.3.1).
 	Visualisation int `json:"visualisation,omitempty"`
+}
+
+// Level is the visualisation level. §3.3.1: "In case no visualisation level
+// is set in the metadata for a given leaf parameter, the Wallet Unit SHALL
+// apply a default value of 3." A level outside 1 to 4 gets the default too,
+// so the parameter stays visible.
+func (c TransactionDataClaim) Level() int {
+	if c.Visualisation < 1 || c.Visualisation > 4 {
+		return 3
+	}
+	return c.Visualisation
 }
 
 // TransactionDataClaimDisplay is a claim label for one language. The TS12
@@ -84,34 +111,48 @@ type TransactionDataClaimDisplay struct {
 	Description string `json:"description,omitempty"`
 }
 
+// Language is the language tag of the label.
+func (d TransactionDataClaimDisplay) Language() string {
+	if d.Lang != "" {
+		return d.Lang
+	}
+	return d.Locale
+}
+
 // UILabel is a localised UI element string (EUDI TS12 v1.0.1 §3.3.3).
 type UILabel struct {
 	Lang  string `json:"lang"`
 	Value string `json:"value"`
 }
 
-// MissingUILabels reports whether a catalogue that ui_labels_uri references
-// is not retrieved yet.
-func (m *Metadata) MissingUILabels() bool {
+// MissingDocuments reports whether a document that claims_uri or
+// ui_labels_uri references is not retrieved yet.
+func (m *Metadata) MissingDocuments() bool {
 	for typ, entry := range m.TransactionDataTypes {
-		if entry.UILabelsURI != "" && m.UILabels(typ) == nil {
+		if (entry.ClaimsURI != "" && m.TransactionClaims(typ) == nil) || (entry.UILabelsURI != "" && m.UILabels(typ) == nil) {
 			return true
 		}
 	}
 	return false
 }
 
-// UILabelFindings checks the UI label catalogues of an SCA Attestation
-// against EUDI TS12 v1.0.1 §3.3.3 and §4.1.
-func (m *Metadata) UILabelFindings() findings.List {
+// TransactionDataFindings checks the claim metadata and UI label catalogues
+// of an SCA Attestation against EUDI TS12 v1.0.1 §3.3.2, §3.3.3 and §4.1.
+func (m *Metadata) TransactionDataFindings() findings.List {
 	if !m.IsSCA() {
 		return nil
 	}
 	var list findings.List
 	for _, typ := range slices.Sorted(maps.Keys(m.TransactionDataTypes)) {
 		entry := m.TransactionDataTypes[typ]
+		if entry.Claims != nil && entry.ClaimsURI != "" {
+			list = append(list, findings.TS12.Protocol("§4.1").Newf("transaction_data_types[%s] has both claims and claims_uri", typ))
+		}
 		if entry.UILabels != nil && entry.UILabelsURI != "" {
 			list = append(list, findings.TS12.Protocol("§4.1").Newf("transaction_data_types[%s] has both ui_labels and ui_labels_uri", typ))
+		}
+		for _, claim := range m.TransactionClaims(typ) {
+			list = append(list, claimFindings(typ, claim)...)
 		}
 		labels := m.UILabels(typ)
 		if labels == nil {
@@ -124,6 +165,20 @@ func (m *Metadata) UILabelFindings() findings.List {
 			for _, label := range labels[element] {
 				list = append(list, labelFindings(typ, element, label)...)
 			}
+		}
+	}
+	return list
+}
+
+func claimFindings(typ string, claim TransactionDataClaim) findings.List {
+	var list findings.List
+	name := fmt.Sprintf("the claim %s of %s", PathString(claim.Path), typ)
+	if claim.Visualisation != 0 && (claim.Visualisation < 1 || claim.Visualisation > 4) {
+		list = append(list, findings.TS12.Protocol("§3.3.2").Newf("%s has the visualisation %d, which is not between 1 and 4", name, claim.Visualisation))
+	}
+	for _, display := range claim.Display {
+		if display.Language() == "" || display.Label == "" {
+			list = append(list, findings.TS12.Protocol("§3.3.2").Newf("%s has a display entry without a language or label", name))
 		}
 	}
 	return list
@@ -145,4 +200,92 @@ func labelFindings(typ, element string, label UILabel) findings.List {
 // v1.0.1 §3).
 func (m *Metadata) IsSCA() bool {
 	return m != nil && m.Category == SCACategory
+}
+
+// PayloadParameter is a leaf parameter of a transaction data payload with
+// the claim metadata that describes it (EUDI TS12 v1.0.1 §3.3.1).
+type PayloadParameter struct {
+	// Path starts at the transaction data object, as claim metadata paths
+	// do, such as payload.payee.name.
+	Path  []any
+	Value any
+	// Claim is nil when the metadata has no claim for the parameter.
+	Claim *TransactionDataClaim
+}
+
+// PayloadParameters lists the leaf parameters of the payload of data, a
+// transaction data object of the type typ. They follow the order of the
+// claim metadata, and parameters without metadata come last.
+func (m *Metadata) PayloadParameters(typ string, data map[string]any) []PayloadParameter {
+	claims := m.TransactionClaims(typ)
+	var params []PayloadParameter
+	walkLeaves(data["payload"], []any{"payload"}, func(path []any, value any) {
+		params = append(params, PayloadParameter{Path: path, Value: value})
+	})
+	for i := range params {
+		for j := range claims {
+			if matchesPath(claims[j].Path, params[i].Path) {
+				params[i].Claim = &claims[j]
+				break
+			}
+		}
+	}
+	slices.SortStableFunc(params, func(a, b PayloadParameter) int {
+		return claimIndex(claims, a.Claim) - claimIndex(claims, b.Claim)
+	})
+	return params
+}
+
+func claimIndex(claims []TransactionDataClaim, claim *TransactionDataClaim) int {
+	for i := range claims {
+		if &claims[i] == claim {
+			return i
+		}
+	}
+	return len(claims)
+}
+
+// walkLeaves visits the leaves of value in key order.
+func walkLeaves(value any, path []any, visit func([]any, any)) {
+	switch v := value.(type) {
+	case map[string]any:
+		for _, key := range slices.Sorted(maps.Keys(v)) {
+			walkLeaves(v[key], append(slices.Clip(path), key), visit)
+		}
+	case []any:
+		for i, item := range v {
+			walkLeaves(item, append(slices.Clip(path), i), visit)
+		}
+	case nil:
+	default:
+		visit(path, v)
+	}
+}
+
+// matchesPath reports whether the claim path pattern selects path. A null
+// component selects every array element (SD-JWT VC §5.6.1).
+func matchesPath(pattern, path []any) bool {
+	if len(pattern) != len(path) {
+		return false
+	}
+	for i, component := range pattern {
+		index, isIndex := path[i].(int)
+		switch c := component.(type) {
+		case string:
+			if key, ok := path[i].(string); !ok || key != c {
+				return false
+			}
+		case nil:
+			if !isIndex {
+				return false
+			}
+		case float64:
+			if !isIndex || float64(index) != c {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
 }

@@ -82,9 +82,9 @@ type Metadata struct {
 	// them.
 	Category             string                         `json:"category,omitempty"`
 	TransactionDataTypes map[string]TransactionDataType `json:"transaction_data_types,omitempty"`
-	// RetrievedUILabels are the catalogues retrieved from ui_labels_uri, by
-	// transaction data type.
-	RetrievedUILabels map[string]map[string][]UILabel `json:"retrieved_ui_labels,omitempty"`
+	// Retrieved holds the documents that transaction_data_types reference by
+	// URI, by transaction data type.
+	Retrieved map[string]RetrievedDocuments `json:"retrieved,omitempty"`
 	// Expires is when the documents must be retrieved again (RFC 9111). It is
 	// zero when integrity metadata covers every document (§5.3.4).
 	Expires time.Time `json:"expires,omitzero"`
@@ -159,8 +159,8 @@ type Resolver struct {
 }
 
 // Resolve retrieves the Type Metadata of vct and of every type it extends,
-// and applies the extensions. It also retrieves the UI labels that
-// transaction_data_types reference (EUDI TS12 v1.0.1 §4.1). integrity holds
+// and applies the extensions. It also retrieves the claim metadata and UI
+// labels that transaction_data_types reference (EUDI TS12 v1.0.1 §4.1). integrity holds
 // the #integrity claims of the credential.
 func (r Resolver) Resolve(vct string, integrity IntegrityClaims) (*Metadata, error) {
 	now := time.Now
@@ -196,34 +196,46 @@ func (r Resolver) Resolve(vct string, integrity IntegrityClaims) (*Metadata, err
 	if err != nil {
 		return nil, err
 	}
-	r.retrieveUILabels(m, integrity, now())
+	r.retrieveTransactionDocuments(m, integrity, now())
 	return m, nil
 }
 
-// retrieveUILabels retrieves the catalogue of each transaction data type
-// that references one by ui_labels_uri. A catalogue that is not available
-// leaves the type without labels, and the consent dialog uses its own.
-func (r Resolver) retrieveUILabels(m *Metadata, integrity IntegrityClaims, now time.Time) {
+// retrieveTransactionDocuments retrieves the claim metadata and the UI
+// label catalogue of each transaction data type that references them by URI.
+// A document that is not available leaves the type without it, and the
+// wallet tries again at the next refresh.
+func (r Resolver) retrieveTransactionDocuments(m *Metadata, integrity IntegrityClaims, now time.Time) {
 	for typ, entry := range m.TransactionDataTypes {
-		if entry.UILabelsURI == "" || entry.UILabels != nil {
-			continue
+		retrieved := m.Retrieved[typ]
+		if entry.ClaimsURI != "" && entry.Claims == nil {
+			retrieveInto(r, m, entry.ClaimsURI, integrity.reference(typ, "claims_uri"), "claim metadata", now, &retrieved.Claims)
 		}
-		var labels map[string][]UILabel
-		refIntegrity := integrity.reference(typ, "ui_labels_uri")
-		lifetime, err := r.get(entry.UILabelsURI, refIntegrity, "UI labels", now, func(body []byte) error {
-			return json.Unmarshal(body, &labels)
-		})
-		if err != nil || labels == nil {
-			continue
+		if entry.UILabelsURI != "" && entry.UILabels == nil {
+			retrieveInto(r, m, entry.UILabelsURI, integrity.reference(typ, "ui_labels_uri"), "UI labels", now, &retrieved.UILabels)
 		}
-		if refIntegrity == "" {
-			m.Expires = earliest(m.Expires, lifetime)
+		if retrieved.Claims != nil || retrieved.UILabels != nil {
+			if m.Retrieved == nil {
+				m.Retrieved = map[string]RetrievedDocuments{}
+			}
+			m.Retrieved[typ] = retrieved
 		}
-		if m.RetrievedUILabels == nil {
-			m.RetrievedUILabels = map[string]map[string][]UILabel{}
-		}
-		m.RetrievedUILabels[typ] = labels
 	}
+}
+
+// retrieveInto decodes the document at ref into target. A failed retrieval
+// leaves target unchanged.
+func retrieveInto[T any](r Resolver, m *Metadata, ref, integrity, noun string, now time.Time, target *T) {
+	var document T
+	lifetime, err := r.get(ref, integrity, noun, now, func(body []byte) error {
+		return json.Unmarshal(body, &document)
+	})
+	if err != nil {
+		return
+	}
+	if integrity == "" {
+		m.Expires = earliest(m.Expires, lifetime)
+	}
+	*target = document
 }
 
 // earliest is the earlier of two freshness lifetimes. Zero means none.

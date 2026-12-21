@@ -66,7 +66,7 @@ func (w *Wallet) typeMetadata(raw, action string) typeMetadataResult {
 		log.Printf("[Wallet] No Type Metadata for %s: %v", vct, err)
 		return typeMetadataResult{}
 	}
-	w.warnFindings(action, "type_metadata_ui_labels", subjectCredential, typeMetadataSummary(vct), metadata.UILabelFindings(), nil)
+	w.warnFindings(action, "type_metadata_transaction_data", subjectCredential, typeMetadataSummary(vct), metadata.TransactionDataFindings(), nil)
 	return typeMetadataResult{metadata, metadata.Validate(token.Payload, token.Disclosures)}
 }
 
@@ -150,7 +150,7 @@ func (c StoredCredential) typeMetadataKey() (typeMetadataKey, typemetadata.Integ
 func (s *Server) refreshTypeMetadata(now time.Time) error {
 	fresh := map[typeMetadataKey]*typemetadata.Metadata{}
 	for _, cred := range s.wallet.GetCredentials() {
-		if cred.TypeMetadata == nil || (!cred.TypeMetadata.Stale(now) && !cred.TypeMetadata.MissingUILabels()) {
+		if cred.TypeMetadata == nil || (!cred.TypeMetadata.Stale(now) && !cred.TypeMetadata.MissingDocuments()) {
 			continue
 		}
 		key, integrity := cred.typeMetadataKey()
@@ -176,7 +176,7 @@ func (s *Server) refreshTypeMetadata(now time.Time) error {
 		if !ok || cred.TypeMetadata == nil || err != nil || sameTypeMetadata(cred.TypeMetadata, metadata) {
 			continue
 		}
-		problems := slices.Concat(metadata.Validate(token.Payload, token.Disclosures), metadata.UILabelFindings())
+		problems := slices.Concat(metadata.Validate(token.Payload, token.Disclosures), metadata.TransactionDataFindings())
 		if len(problems) > 0 {
 			s.wallet.warnFindings("wallet", "type_metadata", subjectCredential, typeMetadataSummary(cred.VCT), problems, map[string]any{"credential_id": cred.ID})
 		}

@@ -2380,7 +2380,14 @@ test.describe("Custom verifier request builder", () => {
     const schemeURI = (await page.locator("#scheme-uri").textContent()) || "";
 
     await present(page, schemeURI);
-    await expect(page.locator("#consent-transaction-0-summary")).toHaveText("Pay €99.90 to Bike Shop");
+    // TS12 §3.3.1: the claim labels of the payment account's Type Metadata.
+    // Levels 1 and 2 are on the main screen, level 3 behind the details, and
+    // the transaction id at level 4 is left out.
+    const params = page.locator("#consent-transaction-0-params");
+    await expect(params.locator(".consent-transaction-param.prominent")).toHaveText(["PayeeBike Shop", "CurrencyEUR", "Amount99.9"]);
+    await expect(params).toContainText("Payee accountDE89370400440532013000");
+    await expect(page.locator("#consent-transaction-0-more")).toContainText("Date and time");
+    await expect(page.locator("#consent-transaction-0")).not.toContainText("Transaction ID");
     // TS12 §3.3.3: the UI labels of the payment account's Type Metadata.
     await expect(page.locator("#consent-transaction-0-label")).toHaveText("Confirm your payment Experimental");
     await expect(page.locator("#consent-transaction-0-hint")).toContainText("Your bank never asks you");
@@ -2396,9 +2403,10 @@ test.describe("Custom verifier request builder", () => {
   });
 });
 
-// TS12 §4.1: the login risk type of the payment account references its UI
-// labels by ui_labels_uri. The wallet retrieves them when it stores the
-// credential and shows the language the browser asks for.
+// TS12 §4.1: the login risk type of the payment account references its claim
+// metadata by claims_uri and its UI labels by ui_labels_uri. The wallet
+// retrieves both when it stores the credential and shows the language the
+// browser asks for.
 async function loginRiskConsent(page) {
   await clearPending();
   const { body: offer } = await postJSON("/issuer/api/offers?credential=demo-payment-account", {});
@@ -2422,9 +2430,10 @@ async function loginRiskConsent(page) {
   await present(page, schemeURI);
 }
 
-test("a login risk transaction shows the UI labels the wallet retrieved from ui_labels_uri", async ({ page }) => {
+test("a login risk transaction shows the labels the wallet retrieved from claims_uri and ui_labels_uri", async ({ page }) => {
   test.setTimeout(180_000);
   await loginRiskConsent(page);
+  await expect(page.locator("#consent-transaction-0-params .prominent")).toHaveText("ActionLogin to your online account.");
   await expect(page.locator("#consent-transaction-0-label")).toHaveText("Confirm your login Experimental");
   await expect(page.locator("#consent-deny")).toHaveText("Cancel");
   await expect(page.locator("#consent-approve")).toHaveText("Confirm");
@@ -2438,6 +2447,7 @@ test.describe("German browser", () => {
     test.setTimeout(180_000);
     await loginRiskConsent(page);
     await expect(page.locator("#consent-transaction-0-label")).toHaveText("Bestätigen Sie Ihre Anmeldung Experimental");
+    await expect(page.locator("#consent-transaction-0-params .prominent")).toHaveText("AktionLogin to your online account.");
     await expect(page.locator("#consent-transaction-0-hint")).toHaveText(/^Ihre Bank fordert Sie nie auf/);
     await expect(page.locator("#consent-deny")).toHaveText("Abbrechen");
     await expect(page.locator("#consent-approve")).toHaveText("Bestätigen");
@@ -2473,7 +2483,7 @@ test.describe("Demo verifier transaction data", () => {
     const schemeURI = (await page.locator("#scheme-uri").textContent()) || "";
 
     await present(page, schemeURI);
-    await expect(page.locator("#consent-transaction-0-summary")).toHaveText("Pay €42.00 to Demo Shop");
+    await expect(page.locator("#consent-transaction-0-params")).toContainText("Amount42");
     await page.locator("#consent-approve").click();
     await expect(page).toHaveURL(/\/verifier\/\?response_code=/, { timeout: 45_000 });
     const result = await verifierResult(id);

@@ -1490,6 +1490,52 @@ textarea.form-input {
   overflow-wrap: anywhere;
 }
 
+/* Payload parameters with the names of the SCA Attestation. Level 1 is
+   prominent (EUDI TS12 v1.0.1 §3.3.1). */
+.consent-transaction-params {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.consent-transaction-details .consent-transaction-params {
+  margin: 10px 0;
+}
+
+.consent-transaction-param {
+  display: contents;
+}
+
+.consent-transaction-param dt {
+  color: var(--text-dim);
+}
+
+.consent-transaction-param dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.consent-transaction-param.prominent dt,
+.consent-transaction-param.prominent dd {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+@media (max-width: 600px) {
+  .consent-transaction-params {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .consent-transaction-param dd {
+    margin-bottom: 6px;
+  }
+}
+
 .consent-transaction-type {
   font-size: 13px;
   overflow-wrap: anywhere;

@@ -1,6 +1,6 @@
 # The wallet picks translations per request
 
-Issuers, verifiers and Type Metadata give their texts in several languages. These texts are the issuer's name and the name and description of a credential (OID4VCI 1.0 §12.2.4, SD-JWT VC §5.5). They are also the claim names of an offer, the purposes of a registration certificate (ETSI TS 119 475) and the UI labels of an SCA Attestation (EUDI TS12 v1.0.1 §3.3.3). A user reads them in the consent dialog and on the credential cards.
+Issuers, verifiers and Type Metadata give their texts in several languages. These texts are the issuer's name and the name and description of a credential (OID4VCI 1.0 §12.2.4, SD-JWT VC §5.5). They are also the claim names of an offer, the purposes of a registration certificate (ETSI TS 119 475) and the UI labels and payload parameter names of an SCA Attestation (EUDI TS12 v1.0.1 §3.3). A user reads them in the consent dialog and on the credential cards.
 
 ## Decision
 

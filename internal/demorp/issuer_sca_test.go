@@ -79,8 +79,9 @@ func decodeTLSAnswer(t *testing.T, target string, res *http.Response, err error)
 
 // EUDI TS12 v1.0.1 §3 and §4.1: the payment account is an SCA Attestation
 // whose Type Metadata lists the four TS12 types. The login risk type
-// references its UI labels by ui_labels_uri. The credential pins both
-// documents with #integrity claims (§4.1.2).
+// references its claim metadata by claims_uri and its UI labels by
+// ui_labels_uri. The credential pins every document with an #integrity
+// claim (§4.1.2).
 func TestThePaymentAccountIsAnSCAAttestation(t *testing.T) {
 	w, ts := walletWithPaymentAccount(t)
 	vct := ts.URL + "/issuer" + paymentAccountTypePath
@@ -98,8 +99,11 @@ func TestThePaymentAccountIsAnSCAAttestation(t *testing.T) {
 			t.Errorf("transaction_data_types[%s] = %+v, want its schema URN and an affirmative label", typ, entry)
 		}
 	}
-	if uri := cred.TypeMetadata.TransactionDataTypes[loginRiskType].UILabelsURI; uri != vct+"/login-risk-labels" {
-		t.Errorf("ui_labels_uri of %s = %q", loginRiskType, uri)
+	if entry := cred.TypeMetadata.TransactionDataTypes[loginRiskType]; entry.UILabelsURI != vct+"/login-risk-labels" || entry.ClaimsURI != vct+"/login-risk-claims" {
+		t.Errorf("transaction_data_types[%s] = %+v, want both URIs", loginRiskType, entry)
+	}
+	if len(cred.TypeMetadata.TransactionClaims(loginRiskType)) == 0 {
+		t.Errorf("the wallet did not retrieve the claim metadata of %s", loginRiskType)
 	}
 
 	res, err := ts.Client().Get(vct)
@@ -115,15 +119,17 @@ func TestThePaymentAccountIsAnSCAAttestation(t *testing.T) {
 	if got := token.Payload["vct#integrity"]; got != typemetadata.Integrity(document) {
 		t.Errorf("vct#integrity = %v, want the integrity of the served document", got)
 	}
-	labels, err := ts.Client().Get(vct + "/login-risk-labels")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer labels.Body.Close()
-	catalogue, _ := io.ReadAll(labels.Body)
-	claim := "transaction_data_types['" + loginRiskType + "'].ui_labels_uri#integrity"
-	if got := token.Payload[claim]; got != typemetadata.Integrity(catalogue) {
-		t.Errorf("%s = %v, want the integrity of the served catalogue", claim, got)
+	for member, path := range map[string]string{"claims_uri": "/login-risk-claims", "ui_labels_uri": "/login-risk-labels"} {
+		res, err := ts.Client().Get(vct + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		served, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		claim := "transaction_data_types['" + loginRiskType + "']." + member + "#integrity"
+		if got := token.Payload[claim]; got != typemetadata.Integrity(served) {
+			t.Errorf("%s = %v, want the integrity of the served document", claim, got)
+		}
 	}
 }
 
@@ -138,6 +144,15 @@ func TestThePaymentAccountTypeMetadataLabelsEveryPayloadClaim(t *testing.T) {
 	if err := json.Unmarshal(data, &doc); err != nil {
 		t.Fatal(err)
 	}
+	loginRiskClaims, err := staticFiles.ReadFile(loginRiskDocuments[loginRiskClaimsPath])
+	if err != nil {
+		t.Fatal(err)
+	}
+	loginRisk := doc.TransactionDataTypes[loginRiskType]
+	if err := json.Unmarshal(loginRiskClaims, &loginRisk.Claims); err != nil {
+		t.Fatal(err)
+	}
+	doc.TransactionDataTypes[loginRiskType] = loginRisk
 	for _, typ := range oid4vp.TS12TransactionDataTypes {
 		labelled := map[string]bool{}
 		for _, claim := range doc.TransactionDataTypes[typ].Claims {

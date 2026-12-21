@@ -404,8 +404,8 @@ func TestDocumentListsTransactionData(t *testing.T) {
 	}
 }
 
-// EUDI TS12 v1.0.1 §3.3.1: the consent dialog shows the UI labels of every
-// credential that transaction data can bind to, also of the alternatives.
+// EUDI TS12 v1.0.1 §3.3.1: the consent dialog has the UI labels of every
+// candidate credential for the transaction, including the alternatives.
 func TestDocumentListsTransactionLabels(t *testing.T) {
 	payment := map[string][]typemetadata.UILabel{
 		typemetadata.LabelAffirmativeAction: {{Lang: "de", Value: "Zahlung bestätigen"}, {Lang: "en", Value: "Confirm payment"}},
@@ -413,12 +413,45 @@ func TestDocumentListsTransactionLabels(t *testing.T) {
 	}
 	req := NewRequest(TypePresentation, "")
 	req.TransactionData = []TransactionData{{Type: "urn:eudi:sca:payment:1", CredentialIDs: []string{"card"}}}
-	req.MatchedCreds = []Match{{QueryID: "card", CredentialID: "a", TransactionLabels: map[string]map[string][]typemetadata.UILabel{"urn:eudi:sca:payment:1": payment}}}
+	req.MatchedCreds = []Match{{QueryID: "card", CredentialID: "a", SCA: scaMetadata(payment, nil)}}
 	req.CredentialOptions = &CredentialOptions{Queries: []QueryOptions{{ID: "card", Candidates: []Match{req.MatchedCreds[0], {QueryID: "card", CredentialID: "b"}}}}}
 
 	got, _ := json.Marshal(marshal(req, "")["transaction_labels"])
 	if want := `{"a":{"urn:eudi:sca:payment:1":{"affirmative_action_label":"Confirm payment","transaction_title":"Ihre Zahlung"}}}`; string(got) != want {
 		t.Errorf("transaction_labels = %s, want %s", got, want)
+	}
+}
+
+func scaMetadata(labels map[string][]typemetadata.UILabel, claims []typemetadata.TransactionDataClaim) *typemetadata.Metadata {
+	return &typemetadata.Metadata{Category: typemetadata.SCACategory, TransactionDataTypes: map[string]typemetadata.TransactionDataType{
+		"urn:eudi:sca:payment:1": {UILabels: labels, Claims: claims},
+	}}
+}
+
+// EUDI TS12 v1.0.1 §3.3.1: the dialog shows each payload parameter with the
+// localised name and the level of its claim metadata. A parameter without
+// metadata has its path and level 3. A delegate entry has no parameters.
+func TestDocumentListsPayloadParameters(t *testing.T) {
+	claims := []typemetadata.TransactionDataClaim{
+		{Path: []any{"payload", "payee", "name"}, Visualisation: 1, Display: []typemetadata.TransactionDataClaimDisplay{
+			{Lang: "en", Label: "Payee", Description: "Who receives the money"}, {Locale: "de-DE", Label: "Zahlungsempfänger"},
+		}},
+	}
+	req := NewRequest(TypePresentation, "")
+	req.TransactionData = []TransactionData{
+		{Type: "urn:eudi:sca:payment:1", CredentialIDs: []string{"card"}, Data: map[string]any{"payload": map[string]any{"payee": map[string]any{"name": "Acme"}, "amount": 12.5}}},
+		{Type: "urn:eudi:sca:payment:1", CredentialIDs: []string{"card"}, DelegatePayload: map[string]any{}},
+	}
+	req.MatchedCreds = []Match{{QueryID: "card", CredentialID: "a", SCA: scaMetadata(nil, claims)}, {QueryID: "pid", CredentialID: "b"}}
+
+	for _, tc := range []struct{ accept, want string }{
+		{"", `{"a":[[{"name":"Payee","description":"Who receives the money","value":"Acme","visualisation":1},{"name":"amount","value":12.5,"visualisation":3}],null]}`},
+		{"de", `{"a":[[{"name":"Zahlungsempfänger","value":"Acme","visualisation":1},{"name":"amount","value":12.5,"visualisation":3}],null]}`},
+	} {
+		got, _ := json.Marshal(marshal(req, tc.accept)["transaction_claims"])
+		if string(got) != tc.want {
+			t.Errorf("Accept-Language %q: transaction_claims =\n %s\nwant\n %s", tc.accept, got, tc.want)
+		}
 	}
 }
 
@@ -431,7 +464,7 @@ func TestDocumentPicksTheUsersLanguage(t *testing.T) {
 	req := NewRequest(TypePresentation, "")
 	req.Purposes = []locale.Text{{{Lang: "en", Value: "Age check"}, {Lang: "de", Value: "Altersprüfung"}}, locale.Plain("Fraud prevention")}
 	req.TransactionData = []TransactionData{{Type: "urn:eudi:sca:payment:1", CredentialIDs: []string{"card"}}}
-	req.MatchedCreds = []Match{{QueryID: "card", CredentialID: "a", TransactionLabels: map[string]map[string][]typemetadata.UILabel{"urn:eudi:sca:payment:1": payment}}}
+	req.MatchedCreds = []Match{{QueryID: "card", CredentialID: "a", SCA: scaMetadata(payment, nil)}}
 	req.OfferDetails = &OfferDetails{
 		IssuerName:  "Acme Bank",
 		IssuerNames: locale.Text{{Lang: "en", Value: "Acme Bank"}, {Lang: "de", Value: "Acme Bank AG"}},

@@ -169,11 +169,9 @@ var deniedPresentation = consent.NextErrorOverride{Error: oid4vp.ErrorAccessDeni
 func (w *Wallet) askPresentationConsent(ctx context.Context, typ, owner, asking string, authReq *oid4vp.Request, outcome presentationOutcome, timeout time.Duration, shown func(*consent.Request)) (consentReq *consent.Request, matches []consent.Match, denial *consent.NextErrorOverride, answered bool, err error) {
 	w.flagRevokedCertificates(outcome.matches, outcome.options)
 	entries := w.transactionData(authReq)
-	var types []string
-	for _, entry := range entries {
-		types = append(types, entry.Type)
+	if len(entries) > 0 {
+		w.flagTransactionData(outcome.matches, outcome.options)
 	}
-	w.flagTransactionLabels(types, outcome.matches, outcome.options)
 	if offersIssuance(authReq) {
 		w.flagObtainableCredentials(authReq.DCQLQuery, outcome.options)
 	}

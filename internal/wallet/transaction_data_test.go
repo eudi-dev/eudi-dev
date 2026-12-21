@@ -17,7 +17,6 @@ package wallet
 import (
 	"crypto/sha256"
 	"encoding/json"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -305,8 +304,9 @@ func TestSCAFindings(t *testing.T) {
 		"urn:eudi:sca:payment:1": {Schema: json.RawMessage(`"urn:eudi:sca:payment:1"`), UILabelsURI: "https://issuer.example/labels"},
 	}}
 	retrieved := &typemetadata.Metadata{Category: typemetadata.SCACategory, TransactionDataTypes: unlabelled.TransactionDataTypes,
-		RetrievedUILabels: map[string]map[string][]typemetadata.UILabel{"urn:eudi:sca:payment:1": confirm}}
+		Retrieved: map[string]typemetadata.RetrievedDocuments{"urn:eudi:sca:payment:1": {UILabels: confirm}}}
 	payment := oid4vp.NewTransactionData("", map[string]any{"type": "urn:eudi:sca:payment:1"})
+	amount := oid4vp.NewTransactionData("", map[string]any{"type": "urn:eudi:sca:payment:1", "payload": map[string]any{"amount": 12.5}})
 	login := oid4vp.NewTransactionData("", map[string]any{"type": "urn:eudi:sca:login_risk_transaction:1"})
 	custom := oid4vp.NewTransactionData("", map[string]any{"type": "urn:example:sign"})
 	for name, tc := range map[string]struct {
@@ -317,6 +317,7 @@ func TestSCAFindings(t *testing.T) {
 		"listed type":                           {sca, payment, ""},
 		"listed type with retrieved UI labels":  {retrieved, payment, ""},
 		"listed type without UI labels":         {unlabelled, payment, "§3.3.1"},
+		"payload parameter without a label":     {sca, amount, "has no label for payload.amount"},
 		"type the SCA Attestation omits":        {sca, login, "does not list urn:eudi:sca:login_risk_transaction:1"},
 		"custom type the SCA Attestation omits": {sca, custom, "does not list urn:example:sign"},
 		"TS12 type without Type Metadata":       {nil, payment, "does not have the category"},
@@ -338,21 +339,19 @@ func TestSCAFindings(t *testing.T) {
 	}
 }
 
-// EUDI TS12 v1.0.1 §3.3.1: the consent dialog shows the UI labels of the SCA
-// Attestation that transaction data binds to. Only an SD-JWT VC with holder
-// binding has a Key Binding JWT, so the dialog can bind like the wallet.
-func TestFlagTransactionLabels(t *testing.T) {
+// EUDI TS12 v1.0.1 §3.3.1: the consent dialog shows the UI labels and claim
+// metadata of the SCA Attestation that transaction data binds to. Only an
+// SD-JWT VC with holder binding has a Key Binding JWT, so the dialog can bind
+// like the wallet.
+func TestFlagTransactionData(t *testing.T) {
 	w := generateTestWalletWithPID(t)
-	labels := map[string][]typemetadata.UILabel{typemetadata.LabelAffirmativeAction: {{Lang: "en", Value: "Confirm payment"}}}
+	sca := &typemetadata.Metadata{Category: typemetadata.SCACategory, TransactionDataTypes: map[string]typemetadata.TransactionDataType{"urn:eudi:sca:payment:1": {}}}
 	var sdJWT, mdoc string
 	for i, cred := range w.Credentials {
 		switch cred.Format {
 		case credtype.FormatSDJWT:
 			sdJWT = cred.ID
-			w.Credentials[i].TypeMetadata = &typemetadata.Metadata{Category: typemetadata.SCACategory, TransactionDataTypes: map[string]typemetadata.TransactionDataType{
-				"urn:eudi:sca:payment:1":  {UILabels: labels},
-				"urn:eudi:sca:emandate:1": {},
-			}}
+			w.Credentials[i].TypeMetadata = sca
 		case credtype.FormatMDOC:
 			mdoc = cred.ID
 		}
@@ -360,12 +359,12 @@ func TestFlagTransactionLabels(t *testing.T) {
 	matches := []consent.Match{{CredentialID: sdJWT}}
 	options := &consent.CredentialOptions{Queries: []consent.QueryOptions{{Candidates: []consent.Match{{CredentialID: mdoc}}}}}
 
-	w.flagTransactionLabels([]string{"urn:eudi:sca:payment:1", "urn:eudi:sca:emandate:1"}, matches, options)
+	w.flagTransactionData(matches, options)
 
-	if !matches[0].KeyBinding || !reflect.DeepEqual(matches[0].TransactionLabels, map[string]map[string][]typemetadata.UILabel{"urn:eudi:sca:payment:1": labels}) {
-		t.Errorf("SD-JWT VC match = %+v, want key binding and the payment labels", matches[0])
+	if !matches[0].KeyBinding || matches[0].SCA != sca {
+		t.Errorf("SD-JWT VC match = %+v, want key binding and the SCA Type Metadata", matches[0])
 	}
-	if candidate := options.Queries[0].Candidates[0]; candidate.KeyBinding || candidate.TransactionLabels != nil {
-		t.Errorf("mdoc candidate = %+v, want no key binding and no labels", candidate)
+	if candidate := options.Queries[0].Candidates[0]; candidate.KeyBinding || candidate.SCA != nil {
+		t.Errorf("mdoc candidate = %+v, want no key binding and no Type Metadata", candidate)
 	}
 }

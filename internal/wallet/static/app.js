@@ -4283,19 +4283,16 @@
       return html + transactionDataHtml();
     }
 
-    // presentedFirst is the first credential that answers the query in the
-    // current selection.
+    // presentedFirst is the first selected credential for the query.
     function presentedFirst(qid) {
       if (options) return activeQueryIds().includes(qid) ? activeCandidates(qid)[0] : undefined;
       return (req.matched_credentials || []).find(m => m.query_id === qid);
     }
 
-    // transactionLabels are the UI labels for entry from the SCA Attestation
-    // it binds to (EUDI TS12 v1.0.1 §3.3.1). The wallet binds an entry to the
-    // first query in credential_ids whose credential has a Key Binding JWT,
-    // else to the first answered query (ADR-0031).
-    function transactionLabels(entry) {
-      if (entry.delegate_payload) return {};
+    // boundCredential is the credential bound to entry. The wallet binds an
+    // entry to the first query in credential_ids whose credential has a Key
+    // Binding JWT, else to the first answered query (ADR-0031).
+    function boundCredential(entry) {
       let bound;
       for (const qid of entry.credential_ids || []) {
         const match = presentedFirst(qid);
@@ -4303,8 +4300,33 @@
         if (match.key_binding) { bound = match; break; }
         if (!bound) bound = match;
       }
-      const labels = bound && (req.transaction_labels || {})[bound.credential_id];
+      return bound && bound.credential_id;
+    }
+
+    // transactionLabels are the UI labels for entry from the SCA Attestation
+    // it binds to (EUDI TS12 v1.0.1 §3.3.1).
+    function transactionLabels(entry) {
+      if (entry.delegate_payload) return {};
+      const labels = (req.transaction_labels || {})[boundCredential(entry)];
       return (labels && labels[entry.type]) || {};
+    }
+
+    // transactionParameters are the payload parameters of the entry at idx,
+    // with names and levels from the bound SCA Attestation.
+    function transactionParameters(entry, idx) {
+      if (entry.delegate_payload) return [];
+      const entries = (req.transaction_claims || {})[boundCredential(entry)];
+      return (entries && entries[idx]) || [];
+    }
+
+    // Levels 1 and 2 are on the main screen, level 1 prominently. Level 3 is
+    // behind the details, and level 4 is left out (EUDI TS12 v1.0.1 §3.3.1).
+    function transactionParametersHtml(params, id) {
+      if (!params.length) return '';
+      return '<dl class="consent-transaction-params" id="' + id + '">' + params.map((param, i) =>
+        '<div class="consent-transaction-param' + (param.visualisation === 1 ? ' prominent' : '') + '" id="' + id + '-' + i + '">' +
+          '<dt' + (param.description ? ' title="' + escHtml(param.description) + '"' : '') + '>' + escHtml(param.name) + '</dt>' +
+          '<dd>' + escHtml(String(param.value)) + '</dd></div>').join('') + '</dl>';
     }
 
     // A button takes the label of the transactions only when they all have
@@ -4323,7 +4345,14 @@
         for (const key of ['type', 'credential_ids', 'transaction_data_hashes_alg']) delete members[key];
         const id = 'consent-transaction-' + idx;
         const labels = transactionLabels(entry);
-        const summary = entry.delegate_payload ? delegateSummaryHTML(entry) : escHtml(ts12Summary(entry.type, entry.data && entry.data.payload));
+        const params = transactionParameters(entry, idx);
+        const main = params.filter(param => param.visualisation <= 2);
+        const more = params.filter(param => param.visualisation === 3);
+        // The wallet's own sentence only stands in for the parameters of the
+        // main screen.
+        const summary = entry.delegate_payload ? delegateSummaryHTML(entry)
+          : main.length ? transactionParametersHtml(main, id + '-params')
+          : escHtml(ts12Summary(entry.type, entry.data && entry.data.payload));
         const tagTitle = entry.delegate_payload
           ? 'Delegate SD-JWT is experimental. It follows draft-ietf-oauth-delegate-sd-jwt-00. Its behavior can change in any release.'
           : 'Transaction data is experimental. It follows OpenID4VP 1.0 §5.1 and EUDI TS12 v1.0.1. Its behavior can change in any release.';
@@ -4340,6 +4369,7 @@
                 '<div class="delegation-fields consent-transaction-limits" id="' + id + '-limits">' + entry.delegate_limits.map((limit, i) =>
                   '<div class="delegation-field-label" id="' + id + '-limit-' + i + '-label">' + escHtml(limit.name) + '</div>' +
                   '<div class="delegation-field-value" id="' + id + '-limit-' + i + '">' + delegateLimitHTML(limit) + '</div>').join('') + '</div>' : '') +
+              transactionParametersHtml(more, id + '-more') +
               (entry.delegate_payload ? '' :
                 '<pre class="consent-transaction-data" id="' + id + '-data" tabindex="0">' + escHtml(JSON.stringify(members, null, 2)) + '</pre>') +
               (entry.delegate_key_thumbprint ?

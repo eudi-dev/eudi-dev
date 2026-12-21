@@ -239,17 +239,30 @@ func scaFindings(cred StoredCredential, entries []oid4vp.TransactionData) findin
 		if len(metadata.UILabels(entry.Type)[typemetadata.LabelAffirmativeAction]) == 0 {
 			list = append(list, findings.TS12.Protocol("§3.3.1").Newf("the wallet has no UI labels for %s from the Type Metadata of %s, so the consent dialog used its own", entry.Type, credentialLabel(cred)))
 		}
+		if unnamed := unnamedParameters(metadata, entry); len(unnamed) > 0 {
+			list = append(list, findings.TS12.Protocol("§3.3.1").Newf("the Type Metadata of %s has no label for %s of %s, so the consent dialog showed the path", credentialLabel(cred), strings.Join(unnamed, ", "), entry.Label()))
+		}
 	}
 	return list
 }
 
-// flagTransactionLabels marks the credentials with a Key Binding JWT, which
-// transaction data binds to, and gives each credential the UI labels of its
-// SCA Attestation for types (EUDI TS12 v1.0.1 §3.3.1).
-func (w *Wallet) flagTransactionLabels(types []string, matches []consent.Match, options *consent.CredentialOptions) {
-	if len(types) == 0 {
-		return
+// unnamedParameters lists the payload parameters of entry without a label in
+// the claim metadata. §3.3.1 requires "the transactional data's localised
+// parameter names".
+func unnamedParameters(metadata *typemetadata.Metadata, entry oid4vp.TransactionData) []string {
+	var unnamed []string
+	for _, param := range metadata.PayloadParameters(entry.Type, entry.Data) {
+		if param.Claim == nil || !slices.ContainsFunc(param.Claim.Display, func(d typemetadata.TransactionDataClaimDisplay) bool { return d.Label != "" }) {
+			unnamed = append(unnamed, typemetadata.PathString(param.Path))
+		}
 	}
+	return unnamed
+}
+
+// flagTransactionData marks the credentials with a Key Binding JWT, which
+// transaction data binds to, and gives each SCA Attestation its Type
+// Metadata for the labels of the consent dialog (EUDI TS12 v1.0.1 §3.3.1).
+func (w *Wallet) flagTransactionData(matches []consent.Match, options *consent.CredentialOptions) {
 	flag := func(list []consent.Match) {
 		for i := range list {
 			cred, ok := w.GetCredential(list[i].CredentialID)
@@ -257,7 +270,9 @@ func (w *Wallet) flagTransactionLabels(types []string, matches []consent.Match, 
 				continue
 			}
 			list[i].KeyBinding = hasKeyBindingJWT(cred)
-			list[i].TransactionLabels = uiLabels(cred.TypeMetadata, types)
+			if cred.TypeMetadata.IsSCA() {
+				list[i].SCA = cred.TypeMetadata
+			}
 		}
 	}
 	flag(matches)
@@ -267,22 +282,6 @@ func (w *Wallet) flagTransactionLabels(types []string, matches []consent.Match, 
 			flag(query.NonMatching)
 		}
 	}
-}
-
-func uiLabels(metadata *typemetadata.Metadata, types []string) map[string]map[string][]typemetadata.UILabel {
-	if !metadata.IsSCA() {
-		return nil
-	}
-	result := map[string]map[string][]typemetadata.UILabel{}
-	for _, typ := range types {
-		if labels := metadata.UILabels(typ); len(labels) > 0 {
-			result[typ] = labels
-		}
-	}
-	if len(result) == 0 {
-		return nil
-	}
-	return result
 }
 
 // TransactionDataType is a transaction data type the wallet accepts. A TS12

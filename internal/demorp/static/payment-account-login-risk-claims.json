@@ -1,0 +1,79 @@
+[
+  {
+    "path": [
+      "payload",
+      "transaction_id"
+    ],
+    "visualisation": 4,
+    "display": [
+      {
+        "lang": "en",
+        "locale": "en",
+        "label": "Transaction ID",
+        "description": "Unique identifier of the transaction"
+      },
+      {
+        "lang": "de",
+        "locale": "de",
+        "label": "Transaktionsnummer"
+      }
+    ]
+  },
+  {
+    "path": [
+      "payload",
+      "date_time"
+    ],
+    "visualisation": 3,
+    "display": [
+      {
+        "lang": "en",
+        "locale": "en",
+        "label": "Date and time"
+      },
+      {
+        "lang": "de",
+        "locale": "de",
+        "label": "Datum und Uhrzeit"
+      }
+    ]
+  },
+  {
+    "path": [
+      "payload",
+      "service"
+    ],
+    "visualisation": 2,
+    "display": [
+      {
+        "lang": "en",
+        "locale": "en",
+        "label": "Service"
+      },
+      {
+        "lang": "de",
+        "locale": "de",
+        "label": "Dienst"
+      }
+    ]
+  },
+  {
+    "path": [
+      "payload",
+      "action"
+    ],
+    "visualisation": 1,
+    "display": [
+      {
+        "lang": "en",
+        "locale": "en",
+        "label": "Action"
+      },
+      {
+        "lang": "de",
+        "locale": "de",
+        "label": "Aktion"
+      }
+    ]
+  }
+]
